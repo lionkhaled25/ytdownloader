@@ -36,7 +36,7 @@ object AppSettings {
 
     // ---- المظهر: 0 تلقائي ، 1 فاتح ، 2 داكن (أسود AMOLED) ----
     val themeLabels = listOf("تلقائي (زي الموبايل)", "فاتح", "داكن (أسود AMOLED)")
-    fun theme(c: Context): Int = p(c).getInt("theme", 0).coerceIn(0, 2)
+    fun theme(c: Context): Int = p(c).getInt("theme", 2).coerceIn(0, 2)
     fun setTheme(c: Context, v: Int) = p(c).edit().putInt("theme", v).apply()
     fun applyTheme(c: Context) {
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(

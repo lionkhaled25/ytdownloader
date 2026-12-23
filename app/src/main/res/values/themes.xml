@@ -41,14 +41,14 @@
     <style name="HeaderTitle">
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
-        <item name="android:background">@drawable/bg_header</item>
-        <item name="android:textColor">#FFFFFF</item>
-        <item name="android:textSize">22sp</item>
+        <item name="android:background">@color/ui_bg</item>
+        <item name="android:textColor">@color/ui_text</item>
+        <item name="android:textSize">21sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:paddingStart">20dp</item>
         <item name="android:paddingEnd">20dp</item>
-        <item name="android:paddingTop">16dp</item>
-        <item name="android:paddingBottom">22dp</item>
+        <item name="android:paddingTop">18dp</item>
+        <item name="android:paddingBottom">14dp</item>
     </style>
 
     <!-- نافذة المشاركة: خلفية شفافة عشان شكل الشيت بتاعنا هو اللي يبان -->
