@@ -48,6 +48,12 @@ object AppSettings {
         )
     }
 
+    // ---- كوكيز يوتيوب ----
+    fun cookiesStale(c: Context): Boolean = p(c).getBoolean("cookies_stale", false)
+    fun setCookiesStale(c: Context, v: Boolean) = p(c).edit().putBoolean("cookies_stale", v).apply()
+    fun cookiesCheckedAt(c: Context): Long = p(c).getLong("cookies_checked", 0L)
+    fun setCookiesCheckedAt(c: Context, v: Long) = p(c).edit().putLong("cookies_checked", v).apply()
+
     // ---- فولدر الحفظ (اختياري). فاضي = Downloads/YTDL ----
     fun saveTree(c: Context): String? = p(c).getString("save_tree", null)?.takeIf { it.isNotBlank() }
     fun setSaveTree(c: Context, v: String?) = p(c).edit().putString("save_tree", v ?: "").apply()

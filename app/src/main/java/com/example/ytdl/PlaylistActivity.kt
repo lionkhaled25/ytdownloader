@@ -88,6 +88,7 @@ class PlaylistActivity : AppCompatActivity() {
         req.addOption("--no-warnings")
         req.addOption("--playlist-end", "500")
         req.addOption("-J")
+        Cookies.pathOrNull(this)?.let { req.addOption("--cookies", it) }
         YoutubeDL.getInstance().execute(req, "pl-fetch") { _, _, _ -> }.out
     }
 

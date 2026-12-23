@@ -540,7 +540,10 @@ object Downloader {
             ?: "حصل خطأ"
         val title = find(id)?.title ?: ""
         // إعادة محاولة تلقائية (بنحدّث yt-dlp مرة في أول فشل لأن غالبًا يوتيوب غيّر حاجة)
-        val permanent = Regex("(?i)private video|members-only|sign in to confirm your age|copyright|has been removed|unavailable|not available in your country")
+        // يوتيوب طلب تسجيل دخول؟ نعلّم الكوكيز إنها بايظة ونقول للمستخدم يعمل إيه
+        val botCheck = Cookies.isBotCheck(raw)
+        if (botCheck) Cookies.markStale(app)
+        val permanent = botCheck || Regex("(?i)private video|members-only|sign in to confirm your age|copyright|has been removed|unavailable|not available in your country")
             .containsMatchIn(raw)
         // الجزء اللي نزل مش صالح للاستكمال (الرابط اتغيّر أو السيرفر مش بيدعم الاستكمال):
         // ساعتها بس نمسحه ونبدأ من الأول
@@ -586,7 +589,9 @@ object Downloader {
         upd(id) {
             it.copy(
                 status = Status.FAILED, stopping = false, eta = "", speedBps = 0,
-                message = "فشل: ${line.take(140)}" +
+                message = if (botCheck)
+                    "يوتيوب طلب تسجيل دخول (كوكيز) — افتح الإعدادات واستورد ملف الكوكيز"
+                else "فشل: ${line.take(140)}" +
                     if (keep) "\nدوس «إعادة المحاولة» وهيكمّل من مكان ما وقف" else ""
             )
         }
@@ -622,6 +627,7 @@ object Downloader {
         dir.deleteRecursively()
 
         History.add(app, HistoryItem(file.name, uri.toString(), mime, System.currentTimeMillis(), t.isVideo, size))
+        if (Cookies.has(app)) Cookies.markWorking(app)
 
         val extra = if (lrcText != null) "  •  🎤 كلمات" else ""
         upd(id) {
@@ -685,6 +691,9 @@ object Downloader {
             // (يوتيوب بيخنق الاتصال الواحد، فالسرعة كانت بتقع من 3 ميجا لـ2 كيلو)
             req.addOption("--concurrent-fragments", "4")
         }
+        // كوكيز يوتيوب: من غيرها يوتيوب بيطلب "تأكيد إنك مش بوت" على فيديوهات كتير
+        Cookies.pathOrNull(app)?.let { req.addOption("--cookies", it) }
+
         // لو السرعة فضلت تحت 20 كيلو/ث 3 ثواني، نعتبرها تخنيق ونطلب رابط جديد ونكمّل
         // (20K مش 50K عشان مع 4 اتصالات سرعة كل اتصال بتبقى أقل من الإجمالي)
         req.addOption("--throttled-rate", "20K")

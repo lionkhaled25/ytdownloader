@@ -7,13 +7,19 @@ import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import android.widget.ArrayAdapter
+import android.view.View
 import android.widget.CheckBox
 import android.widget.Spinner
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -33,6 +39,85 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+    private val pickCookies =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            cookieStatus.setText("بنتحقق من الملف…")
+            lifecycleScope.launch {
+                val imported = withContext(Dispatchers.IO) { Cookies.importFrom(this@SettingsActivity, uri) }
+                if (!imported) {
+                    Toast.makeText(
+                        this@SettingsActivity,
+                        "الملف مش ملف كوكيز صالح (لازم يكون cookies.txt فيه كوكيز يوتيوب)",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    showCookies()
+                    return@launch
+                }
+                val check = withContext(Dispatchers.IO) { Cookies.validate(this@SettingsActivity) }
+                val msg = when (check) {
+                    Cookies.Check.OK -> "تمام ✅ الكوكيز شغالة"
+                    Cookies.Check.BOT_CHECK -> "الملف اتقرا بس يوتيوب لسه بيرفض — جرّب ملف من حساب تاني"
+                    Cookies.Check.NO_ENGINE -> "الملف اتسجل (محرك التحميل مش جاهز للتأكد)"
+                    Cookies.Check.FAILED -> "الملف اتسجل بس مش اتأكدنا منه — جرّب تحميل"
+                }
+                Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
+                showCookies()
+            }
+        }
+
+    private val loginForCookies =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            showCookies()
+        }
+
+    private fun showCookies() {
+        val status = findViewById<TextView>(R.id.cookieStatus)
+        val date = findViewById<TextView>(R.id.cookieDate)
+        when (Cookies.state(this)) {
+            Cookies.State.NONE -> {
+                status.text = "مش مستوردة — يوتيوب ممكن يرفض التحميل"
+                status.setTextColor(ContextCompat.getColor(this, R.color.ui_text2))
+                date.visibility = View.GONE
+            }
+            Cookies.State.OK -> {
+                status.text = "شغالة ✅"
+                status.setTextColor(ContextCompat.getColor(this, R.color.ui_text))
+                val t = Cookies.lastCheck(this)
+                if (t > 0) {
+                    val f = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("ar", "EG"))
+                    date.text = "آخر تحقق: " + f.format(java.util.Date(t))
+                    date.visibility = View.VISIBLE
+                } else {
+                    date.visibility = View.GONE
+                }
+            }
+            Cookies.State.STALE -> {
+                status.text = "بايظة — يوتيوب رفض التحميل، استورد ملف جديد أو سجّل دخول تاني"
+                status.setTextColor(ContextCompat.getColor(this, R.color.ui_accent))
+                val t = Cookies.lastCheck(this)
+                date.text = if (t > 0) "آخر مرة اشتغلت: " + java.text.SimpleDateFormat(
+                    "d MMM yyyy", java.util.Locale("ar", "EG")
+                ).format(java.util.Date(t)) else ""
+                date.visibility = if (t > 0) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    private fun showCookieHelp() {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("إزاي أجيب ملف الكوكيز؟")
+            .setMessage(
+                "١) لو حد عنده كمبيوتر: يصدّر الملف وتبعتهولك على واتساب، وتعمله مشاركة للتطبيق وخلاص.\n\n" +
+                    "٢) من الموبايل: نزّل Firefox، افتح youtube.com وسجّل دخول، وبعدين من قائمة الإضافات نزّل " +
+                    "Get cookies.txt LOCALLY، افتح youtube.com تاني، اضغط الإضافة واختار Export، وبعدها " +
+                    "شارك الملف اللي اتنزل على YT Downloader.\n\n" +
+                    "الملف بيبقى صالح أسابيع، ولما يخلص التطبيق هيقولك إنه بايظ."
+            )
+            .setPositiveButton("تمام") { d, _ -> d.dismiss() }
+            .show()
+    }
+
     private fun showFolder() {
         val t = AppSettings.saveTree(this)
         val name = t?.let { DocumentFile.fromTreeUri(this, Uri.parse(it))?.name }
@@ -49,6 +134,20 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+
+        showCookies()
+        findViewById<View>(R.id.importBtn).setOnClickListener {
+            pickCookies.launch(arrayOf("text/plain", "application/octet-stream", "application/json"))
+        }
+        findViewById<View>(R.id.loginBtn).setOnClickListener {
+            loginForCookies.launch(Intent(this, LoginActivity::class.java))
+        }
+        findViewById<View>(R.id.helpBtn).setOnClickListener { showCookieHelp() }
+        findViewById<View>(R.id.clearBtn).setOnClickListener {
+            Cookies.clear(this)
+            showCookies()
+            Toast.makeText(this, "اتشالت", Toast.LENGTH_SHORT).show()
+        }
 
         val maxSpinner = findViewById<Spinner>(R.id.maxSpinner)
         maxSpinner.adapter = ArrayAdapter(

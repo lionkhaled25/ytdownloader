@@ -1,6 +1,7 @@
 package com.example.ytdl
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageButton
@@ -29,6 +30,14 @@ class ShareActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // حد شارك ملف كوكيز (.txt) على التطبيق؟ نستورده وخلاص
+        @Suppress("DEPRECATION")
+        val streamUri: Uri? = intent?.getParcelableExtra(Intent.EXTRA_STREAM)
+        if (streamUri != null) {
+            importCookiesAndFinish(streamUri)
+            return
+        }
+
         val raw = intent?.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
         val url = Regex("https?://\\S+").find(raw)?.value
         if (url == null) {
@@ -43,6 +52,18 @@ class ShareActivity : AppCompatActivity() {
             return
         }
         showSheet(url)
+    }
+
+    private fun importCookiesAndFinish(uri: Uri) {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { Cookies.importFrom(this@ShareActivity, uri) }
+            Toast.makeText(
+                this@ShareActivity,
+                if (ok) "تم استيراد كوكيز يوتيوب ✅" else "الملف مش ملف كوكيز صالح",
+                Toast.LENGTH_LONG
+            ).show()
+            finish()
+        }
     }
 
     private fun showSheet(url: String) {
