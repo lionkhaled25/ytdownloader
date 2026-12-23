@@ -405,15 +405,45 @@ object Downloader {
 
     // ==================== تنفيذ مهمة ====================
 
-    private fun ensureService() {
-        if (serviceActive) return
-        try {
+    /** بيحاول يشغّل خدمة التحميل. بيرجّع false لو أندرويد رفض (مثلًا التطبيق في الخلفية). */
+    private fun ensureService(): Boolean {
+        if (serviceActive) return true
+        return try {
             ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
+            true
         } catch (_: Exception) {
+            false
         }
     }
 
+    /** بيتنادى لما محرك التحميل يخلص تجهيز (أو يفشل) */
+    fun onEngineReady() {
+        if (!::app.isInitialized) return
+        if (App.engineError != null) {
+            _tasks.update { list ->
+                list.map {
+                    if (it.status == Status.QUEUED)
+                        it.copy(status = Status.FAILED, message = "فشل: محرك التحميل مش متجهز — وصّل النت وافتح التطبيق تاني")
+                    else it
+                }
+            }
+            return
+        }
+        _tasks.update { list ->
+            list.map {
+                if (it.status == Status.QUEUED && it.message.startsWith("جاري تجهيز")) it.copy(message = "في الانتظار")
+                else it
+            }
+        }
+        schedule()
+    }
+
     private fun startTask(id: Long) {
+        // المحرك لسه بيجهز؟ منبدأش، والمهمة تفضل في الانتظار لحد ما يخلص
+        if (!App.engineReady && App.engineError == null) {
+            upd(id) { it.copy(status = Status.QUEUED, stopping = false, message = "جاري تجهيز محرك التحميل…") }
+            return
+        }
         if (App.engineError != null) {
             upd(id) {
                 it.copy(
@@ -427,6 +457,18 @@ object Downloader {
         }
         val rt = runtimes.getOrPut(id) { Rt() }
         rt.stop = null
+        // مينفعش نبدأ تحميل من غير الخدمة: من غيرها أندرويد بيقتل العملية ويسكت التحميل
+        if (!ensureService()) {
+            upd(id) {
+                it.copy(
+                    status = Status.QUEUED,
+                    stopping = false,
+                    speedBps = 0,
+                    message = "⏸ مستني — افتح التطبيق عشان يبدأ"
+                )
+            }
+            return
+        }
         upd(id) {
             it.copy(
                 status = Status.RUNNING,
@@ -434,7 +476,6 @@ object Downloader {
                 message = if (rt.resume) "جاري الاستكمال..." else "جاري التحضير..."
             )
         }
-        ensureService()
         scope.launch { runTask(id, rt) }
     }
 
@@ -590,13 +631,15 @@ object Downloader {
             it.copy(
                 status = Status.FAILED, stopping = false, eta = "", speedBps = 0,
                 message = if (botCheck)
-                    "يوتيوب طلب تسجيل دخول (كوكيز) — افتح الإعدادات واستورد ملف الكوكيز"
+                    "يوتيوب طلب تسجيل دخول (كوكيز) — ظبط الكوكيز من الإعدادات والتحميل هيكمّل من مكانه"
                 else "فشل: ${line.take(140)}" +
                     if (keep) "\nدوس «إعادة المحاولة» وهيكمّل من مكان ما وقف" else ""
             )
         }
-        // بنسيب الملف الجزئي لو ينفع نكمّل منه، ونمسحه لو الفيديو نفسه مش متاح
-        if (permanent || badPartial) dir.deleteRecursively()
+        // بنسيب الملف الجزئي دايمًا إلا لو الفيديو نفسه مش متاح.
+        // طلب تسجيل الدخول (كوكيز) مش سبب نمسح فيه اللي نزل: بنحتفظ بيه وبنكمّل لما الكوكيز تتظبط.
+        val dropPartial = badPartial || (permanent && !botCheck)
+        if (dropPartial) dir.deleteRecursively()
         Notifier.failed(app, title, line.take(120))
     }
 

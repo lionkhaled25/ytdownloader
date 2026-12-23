@@ -60,6 +60,9 @@ object History {
     }
 }
 
-fun formatSize(bytes: Long): String =
-    if (bytes >= 1L shl 30) "%.2f GB".format(java.util.Locale.US, bytes / 1073741824.0)
-    else "%.1f MB".format(java.util.Locale.US, bytes / 1048576.0)
+fun formatSize(bytes: Long): String = when {
+    bytes >= 1L shl 30 -> "%.2f GB".format(java.util.Locale.US, bytes / 1073741824.0)
+    bytes >= 1L shl 20 -> "%.1f MB".format(java.util.Locale.US, bytes / 1048576.0)
+    bytes >= 1L shl 10 -> "%.0f KB".format(java.util.Locale.US, bytes / 1024.0)
+    else -> "$bytes B"
+}

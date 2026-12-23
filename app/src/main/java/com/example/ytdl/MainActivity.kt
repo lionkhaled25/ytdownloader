@@ -116,8 +116,22 @@ class MainActivity : AppCompatActivity() {
         urlInput.setSelection(url.length)
     }
 
+    override fun onResume() {
+        super.onResume()
+        // أي مهمة كانت مستنية إن التطبيق يتفتح (مثلًا الخدمة ما اشتغلتش من الخلفية) تبدأ دلوقتي
+        Downloader.schedule()
+    }
+
     private fun updateEngine() {
         lifecycleScope.launch {
+            if (!App.engineReady && App.engineError == null) {
+                Toast.makeText(this@MainActivity, "بنجهز محرك التحميل… لحظة", Toast.LENGTH_SHORT).show()
+                var waited = 0
+                while (!App.engineReady && App.engineError == null && waited < 40) {
+                    kotlinx.coroutines.delay(500)
+                    waited++
+                }
+            }
             // لو المحرك فشل يتجهز في بداية التطبيق (غالبًا مفيش نت أول تشغيل)، نحاول تاني ونوضح للمستخدم
             if (App.engineError != null) {
                 Toast.makeText(
@@ -135,7 +149,7 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
             }
-            Engine.update(this@MainActivity)
+            if (App.engineReady) Engine.update(this@MainActivity)
         }
     }
 
