@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # التحقق على الإيميوليتور: هل محرك JavaScript بيشتغل جوه أندرويد، وهل التحميل بيكمل؟
 set -x
 
@@ -19,21 +19,21 @@ dump_ui() {
   adb shell cat /sdcard/ui.xml > /tmp/ui.xml 2>/dev/null
 }
 
-# بيرجع إحداثيات نص معين، وبياخد آخر تطابق (الأزرار تحت)
-bounds_of() {
-  dump_ui
-  grep -o "text=\"$1\"[^>]*" /tmp/ui.xml \
-    | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | tail -"${2:-1}" | head -1
-}
-
+# بيدوس على أول عنصر نصه مطابق بالظبط، وبيرجّع 1 لو مش لاقيه
 tap_text() {
-  B=$(bounds_of "$1" "${2:-1}")
-  echo "bounds for $1: $B"
+  dump_ui
+  B=$(grep -o "text=\"$1\"[^>]*" /tmp/ui.xml \
+      | sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' \
+      | head -1)
+  echo "bounds for [$1]: $B"
   if [ -z "$B" ]; then
     return 1
   fi
-  set -- $(echo "$B" | tr -dc '0-9,' | tr ',' ' ')
-  adb shell input tap $(( ($1 + $3) / 2 )) $(( ($2 + $4) / 2 ))
+  X1=$(echo "$B" | cut -d' ' -f1)
+  Y1=$(echo "$B" | cut -d' ' -f2)
+  X2=$(echo "$B" | cut -d' ' -f3)
+  Y2=$(echo "$B" | cut -d' ' -f4)
+  adb shell input tap $(( (X1 + X2) / 2 )) $(( (Y1 + Y2) / 2 ))
   return 0
 }
 
@@ -50,7 +50,6 @@ adb shell input swipe 540 1700 540 700 300
 sleep 2
 adb exec-out screencap -p > settings.png
 
-# لازم سطر "محرك JavaScript: متاح" يبان، وإلا البناء ده مش صالح للتسليم
 dump_ui
 if grep -q 'text="محرك JavaScript: متاح' /tmp/ui.xml; then
   echo "JS_RUNTIME_OK"
@@ -66,14 +65,11 @@ adb shell am start -a android.intent.action.SEND -t text/plain \
   -n com.example.ytdl/.ShareActivity
 sleep 12
 adb exec-out screencap -p > share.png
-tap_text "تحميل" 1
+tap_text "تحميل"
 sleep 20
 adb exec-out screencap -p > download1.png
-sleep 40
+sleep 45
 adb exec-out screencap -p > download2.png
-adb shell input swipe 540 500 540 1600 300
-sleep 3
-adb exec-out screencap -p > download3.png
 
 # 3) اللوج
 adb logcat -d > logcat.txt 2>/dev/null || true
