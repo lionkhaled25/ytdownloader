@@ -44,18 +44,22 @@ sleep 3
 # 1) الإعدادات: لازم يبان "محرك JavaScript: متاح"
 tap_text "الإعدادات"
 sleep 5
-adb shell input swipe 540 1700 540 700 300
+SIZE=$(adb shell wm size | tr -d '\r' | sed 's/.*: //')
+W=$(echo "$SIZE" | cut -dx -f1)
+H=$(echo "$SIZE" | cut -dx -f2)
+echo "screen $W x $H"
+adb shell input swipe $(( W / 2 )) $(( H * 3 / 4 )) $(( W / 2 )) $(( H / 3 )) 300
 sleep 2
-adb shell input swipe 540 1700 540 700 300
+adb shell input swipe $(( W / 2 )) $(( H * 3 / 4 )) $(( W / 2 )) $(( H / 3 )) 300
 sleep 2
 adb exec-out screencap -p > settings.png
 
 dump_ui
-if grep -q 'text="محرك JavaScript: متاح' /tmp/ui.xml; then
+if grep -q 'محرك JavaScript: متاح' /tmp/ui.xml; then
   echo "JS_RUNTIME_OK"
 else
   echo "JS_RUNTIME_UNAVAILABLE"
-  grep -o 'text="محرك JavaScript[^"]*"' /tmp/ui.xml | head -3
+  grep -o 'محرك JavaScript[^\\]*' /tmp/ui.xml | head -3
   exit 1
 fi
 
