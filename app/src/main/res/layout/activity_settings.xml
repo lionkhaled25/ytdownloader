@@ -123,7 +123,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="المظهر"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="@color/ui_text"
                 android:textStyle="bold" />
 
             <Spinner
@@ -136,7 +136,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="الحفظ والشبكة"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="@color/ui_text"
                 android:textStyle="bold" />
 
             <TextView
@@ -154,7 +154,7 @@
 
                 <Button
                     android:id="@+id/folderBtn"
-                    style="@style/Widget.Material3.Button.TonalButton"
+                    style="@style/YtdlButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="8dp"
@@ -164,7 +164,7 @@
 
                 <Button
                     android:id="@+id/folderResetBtn"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    style="@style/YtdlButtonOutlined"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
@@ -183,7 +183,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="المحرك (yt-dlp)"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="@color/ui_text"
                 android:textStyle="bold" />
 
             <CheckBox
@@ -201,7 +201,7 @@
 
             <Button
                 android:id="@+id/updateBtn"
-                style="@style/Widget.Material3.Button.TonalButton"
+                style="@style/YtdlButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="🔄 حدّث yt-dlp دلوقتي" />
@@ -211,7 +211,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="عدد التحميلات في نفس الوقت"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="@color/ui_text"
                 android:textStyle="bold" />
 
             <Spinner
@@ -230,7 +230,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
                 android:text="حد سرعة التحميل (لكل فيديو)"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="@color/ui_text"
                 android:textStyle="bold" />
 
             <Spinner
@@ -249,7 +249,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
                 android:text="تحميل الصوت"
-                android:textColor="?attr/colorPrimary"
+                android:textColor="@color/ui_text"
                 android:textStyle="bold" />
 
             <CheckBox

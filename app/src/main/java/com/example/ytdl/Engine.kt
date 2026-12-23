@@ -20,10 +20,18 @@ object Engine {
 
     suspend fun updateQuietly(ctx: Context) = update(ctx)
 
-    /** نسخة yt-dlp الحالية أو "غير معروف" */
+    /**
+     * نسخة yt-dlp الحالية. المكتبة بتخزّن رقم النسخة بعد تحديث من التطبيق بس،
+     * فالتثبيت الجديد كان بيقول "غير معروف" — فبنسأل المحرك نفسه.
+     */
     suspend fun version(ctx: Context): String = withContext(Dispatchers.IO) {
         try {
-            YoutubeDL.getInstance().version(ctx) ?: "غير معروف"
+            val stored = YoutubeDL.getInstance().version(ctx)
+            if (!stored.isNullOrBlank() && stored != "unknown") return@withContext stored
+            val req = YoutubeDLRequest("https://www.youtube.com")
+            req.addOption("--version")
+            val out = YoutubeDL.getInstance().execute(req).out?.trim().orEmpty()
+            if (out.isNotBlank()) out.lineSequence().last().trim() else "غير معروف"
         } catch (_: Exception) {
             "غير معروف"
         }

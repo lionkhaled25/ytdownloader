@@ -63,4 +63,17 @@
         <item name="backgroundTint">@android:color/transparent</item>
         <item name="android:elevation">0dp</item>
     </style>
+    <style name="YtdlButton" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/ui_field</item>
+        <item name="android:textColor">@color/ui_text</item>
+        <item name="cornerRadius">14dp</item>
+        <item name="rippleColor">@color/ui_line</item>
+    </style>
+
+    <style name="YtdlButtonOutlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:textColor">@color/ui_text</item>
+        <item name="strokeColor">@color/ui_line</item>
+        <item name="cornerRadius">14dp</item>
+    </style>
+
 </resources>
