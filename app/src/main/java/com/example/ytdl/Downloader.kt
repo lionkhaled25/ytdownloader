@@ -673,7 +673,9 @@ object Downloader {
             }
         }
         // الجودة الحقيقية اللي نزلت فعلًا (لو الفيديو نزل بأقل من اللي طلبه، نقول له)
-        val realH = if (t.isVideo) withContext(Dispatchers.IO) { videoHeightOf(file) } else 0
+        val probe = if (t.isVideo) withContext(Dispatchers.IO) { probeVideo(file) } else 0 to true
+        val realH = probe.first
+        val hasAudio = probe.second
         dir.deleteRecursively()
 
         History.add(app, HistoryItem(file.name, uri.toString(), mime, System.currentTimeMillis(), t.isVideo, size))
@@ -684,7 +686,8 @@ object Downloader {
             if (t.isVideo && realH > 0 && wantH > 0 && realH != wantH)
                 "  •  نزّلنا ${realH}p لأن ${wantH}p مش متاحة"
             else ""
-        val extra = (if (lrcText != null) "  •  🎤 كلمات" else "") + qualityNote
+        val audioNote = if (t.isVideo && !hasAudio) "  •  نزل من غير صوت (مفيش مسار صوتي متاح)" else ""
+        val extra = (if (lrcText != null) "  •  🎤 كلمات" else "") + qualityNote + audioNote
         upd(id) {
             it.copy(
                 status = Status.DONE, percent = 100, eta = "", title = file.nameWithoutExtension,
@@ -701,18 +704,20 @@ object Downloader {
         if (!others) sessionDone = 0
     }
 
-    /** ارتفاع الفيديو الحقيقي من الملف نفسه (0 لو مقدرناش نقراه) */
-    private fun videoHeightOf(f: File): Int = try {
+    /** ارتفاع الفيديو الحقيقي وهل فيه صوت، من الملف نفسه */
+    private fun probeVideo(f: File): Pair<Int, Boolean> = try {
         val mmr = android.media.MediaMetadataRetriever()
         try {
             mmr.setDataSource(f.absolutePath)
-            mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+            val h = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
                 ?.toIntOrNull() ?: 0
+            val a = mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
+            h to a
         } finally {
             mmr.release()
         }
     } catch (_: Exception) {
-        0
+        0 to true
     }
 
     /** بيجيب الكلمات ويدمجها في MP3، ويرجّع النص عشان يتحفظ كملف .lrc جنب الأغنية */
@@ -778,7 +783,7 @@ object Downloader {
                 "-f",
                 "bv*[height=$h]+ba/b[height=$h]" +
                     "/bv*[height<=$h]+ba/b[height<=$h]" +
-                    "/bv*+ba/b"
+                    "/bv*+ba/b/bv*"
             )
             when (codec) {
                 0 -> {
