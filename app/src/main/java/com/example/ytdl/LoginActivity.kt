@@ -67,7 +67,6 @@ class LoginActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val saved = withContext(Dispatchers.IO) { Cookies.saveFromWebView(this@LoginActivity) }
             if (!saved) {
-                Cookies.clearWebViewCookies()
                 Toast.makeText(
                     this@LoginActivity,
                     "جوجل ما سمحتش بالدخول من جوه التطبيق — استخدم ملف الكوكيز (زرار «استيراد ملف»)",
@@ -77,7 +76,6 @@ class LoginActivity : AppCompatActivity() {
                 finish()
                 return@launch
             }
-            Cookies.clearWebViewCookies()
             val check = withContext(Dispatchers.IO) { Cookies.validate(this@LoginActivity) }
             when (check) {
                 Cookies.Check.OK -> {

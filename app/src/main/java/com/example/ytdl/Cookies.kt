@@ -83,31 +83,59 @@ object Cookies {
      * بيرجّع false لو مفيش جلسة يوتيوب في الـ WebView (يعني جوجل رفضت الدخول).
      */
     fun saveFromWebView(ctx: Context): Boolean {
-        val raw = try {
-            CookieManager.getInstance().getCookie("https://www.youtube.com").orEmpty()
+        val cm = try {
+            CookieManager.getInstance().also { it.flush() }
         } catch (_: Exception) {
-            ""
+            return false
         }
-        if (raw.isBlank()) return false
+        val urls = listOf(
+            "https://www.youtube.com" to ".youtube.com",
+            "https://m.youtube.com" to ".youtube.com",
+            "https://youtube.com" to ".youtube.com",
+            "https://accounts.google.com" to ".google.com",
+            "https://www.google.com" to ".google.com"
+        )
+        val seen = LinkedHashMap<Pair<String, String>, String>()
+        for ((url, domain) in urls) {
+            val raw = try {
+                cm.getCookie(url).orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+            if (raw.isBlank()) continue
+            raw.split(";").forEach { part ->
+                val t = part.trim()
+                if (t.isEmpty()) return@forEach
+                val name = t.substringBefore("=").trim()
+                val value = t.substringAfter("=", "").trim()
+                if (name.isEmpty()) return@forEach
+                seen[domain to name] = value
+            }
+        }
+        if (seen.isEmpty()) return false
         // لازم يكون فيه كوكي جلسة حقيقية، مش كوكيز زائر بس
-        val hasSession = raw.split(";").any { part ->
-            val name = part.substringBefore("=").trim()
-            name == "SID" || name == "__Secure-1PSID" || name == "__Secure-3PSID" || name == "LOGIN_INFO"
-        }
+        val sessionNames = setOf("SID", "__Secure-1PSID", "__Secure-3PSID", "LOGIN_INFO")
+        val hasSession = seen.keys.any { (_, name) -> name in sessionNames }
         if (!hasSession) return false
 
+        val expiry = (System.currentTimeMillis() / 1000L) + 180L * 24L * 3600L
         val sb = StringBuilder("# Netscape HTTP Cookie File\n")
-        raw.split(";").forEach { part ->
-            val t = part.trim()
-            if (t.isEmpty()) return@forEach
-            val name = t.substringBefore("=").trim()
-            val value = t.substringAfter("=", "").trim()
-            if (name.isEmpty()) return@forEach
-            sb.append(".youtube.com\tTRUE\t/\tTRUE\t0\t").append(name).append('\t').append(value).append('\n')
+        for ((key, value) in seen) {
+            val (domain, name) = key
+            sb.append(domain)
+                .append("\tTRUE\t/\tTRUE\t")
+                .append(expiry)
+                .append('\t')
+                .append(name)
+                .append('\t')
+                .append(value)
+                .append('\n')
         }
         return try {
             val f = file(ctx)
             f.writeText(sb.toString())
+            AppSettings.setCookiesStale(ctx, false)
+            AppSettings.setCookiesCheckedAt(ctx, 0)
             true
         } catch (_: Exception) {
             false
