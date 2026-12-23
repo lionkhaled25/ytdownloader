@@ -3,7 +3,7 @@ package com.example.ytdl
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
-import android.widget.Button
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.Spinner
 import android.widget.TextView
@@ -17,12 +17,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * نافذة منبثقة (زي ADM): بتظهر فوق يوتيوب لما تعمل مشاركة للينك واختار التطبيق،
- * من غير ما تفتح التطبيق نفسه.
+ * نافذة المشاركة: بتظهر فوق يوتيوب لما تعمل مشاركة للينك واختار التطبيق،
+ * بنفس شكل التطبيق (أسود AMOLED، نفس الأحمر ونفس المسافات) وبتوريك اللينك
+ * اللي جاي والجودة قبل ما تبدأ التحميل.
  */
 class ShareActivity : AppCompatActivity() {
 
-    private lateinit var picker: FormatPicker
+    private lateinit var picker: FormatBar
     private var knownTitle: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,37 +46,43 @@ class ShareActivity : AppCompatActivity() {
     }
 
     private fun showSheet(url: String) {
-        val dialog = BottomSheetDialog(this)
+        val dialog = BottomSheetDialog(this, R.style.Theme_YTDL_Sheet)
         val v = layoutInflater.inflate(R.layout.sheet_download, null)
         dialog.setContentView(v)
 
         val titleView = v.findViewById<TextView>(R.id.sheetTitle)
         val authorView = v.findViewById<TextView>(R.id.sheetAuthor)
         val thumbView = v.findViewById<ImageView>(R.id.sheetThumb)
-        titleView.text = url
 
-        picker = FormatPicker(
+        // اللينك اللي جاي من يوتيوب بيظهر زي ما هو
+        v.findViewById<TextView>(R.id.sheetLink).text = url
+        titleView.text = "فيديو من يوتيوب"
+        authorView.text = "بيتم جلب العنوان…"
+
+        picker = FormatBar(
             this,
-            v.findViewById<Spinner>(R.id.typeSpinner),
+            v.findViewById(R.id.typeVideo),
+            v.findViewById(R.id.typeAudio),
+            v.findViewById(R.id.qualityRow),
             v.findViewById(R.id.codecGroup),
-            v.findViewById<Spinner>(R.id.codecSpinner),
-            v.findViewById<Spinner>(R.id.qualitySpinner)
+            v.findViewById<Spinner>(R.id.codecSpinner)
         )
         picker.restore(AppSettings.lastVideo(this), AppSettings.lastQuality(this), AppSettings.lastCodec(this))
 
-        v.findViewById<Button>(R.id.sheetDownload).setOnClickListener {
+        v.findViewById<View>(R.id.sheetDownload).setOnClickListener {
             picker.save()
             Downloader.enqueue(url, picker.isVideo, picker.qualityIndex, picker.codecIndex, title = knownTitle)
             Toast.makeText(this, "بدأ التحميل ✅ — التقدّم في الإشعارات", Toast.LENGTH_SHORT).show()
             dialog.dismiss()
         }
-        v.findViewById<Button>(R.id.sheetQueue).setOnClickListener {
+        v.findViewById<View>(R.id.sheetQueue).setOnClickListener {
             startActivity(Intent(this, QueueActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             dialog.dismiss()
         }
+        v.findViewById<ImageButton>(R.id.sheetClose).setOnClickListener { dialog.dismiss() }
         // لينك فيديو جوه قايمة تشغيل: نعرض زرار تحميل القايمة كلها
         if (url.contains("list=")) {
-            val plBtn = v.findViewById<Button>(R.id.sheetPlaylist)
+            val plBtn = v.findViewById<View>(R.id.sheetPlaylist)
             plBtn.visibility = View.VISIBLE
             plBtn.setOnClickListener {
                 startActivity(
@@ -94,7 +101,10 @@ class ShareActivity : AppCompatActivity() {
 
         // العنوان والصورة بيظهروا لما يجهزوا
         lifecycleScope.launch {
-            val info = withContext(Dispatchers.IO) { OEmbed.fetch(url) } ?: return@launch
+            val info = withContext(Dispatchers.IO) { OEmbed.fetch(url) } ?: run {
+                authorView.text = "اضغط تحميل وخلاص"
+                return@launch
+            }
             knownTitle = info.title
             titleView.text = info.title
             authorView.text = info.author

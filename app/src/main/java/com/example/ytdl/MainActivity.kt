@@ -1,12 +1,17 @@
 package com.example.ytdl
 
 import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import android.widget.Button
+import android.view.View
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.Spinner
 import android.widget.TextView
@@ -25,8 +30,9 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var urlInput: EditText
     private lateinit var summaryText: TextView
+    private lateinit var emptyState: View
     private lateinit var taskAdapter: TaskAdapter
-    private lateinit var picker: FormatPicker
+    private lateinit var picker: FormatBar
 
     private val notifPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -44,12 +50,14 @@ class MainActivity : AppCompatActivity() {
 
         urlInput = header.findViewById(R.id.urlInput)
         summaryText = header.findViewById(R.id.summaryText)
-        picker = FormatPicker(
+        emptyState = header.findViewById(R.id.emptyState)
+        picker = FormatBar(
             this,
-            header.findViewById<Spinner>(R.id.typeSpinner),
+            header.findViewById(R.id.typeVideo),
+            header.findViewById(R.id.typeAudio),
+            header.findViewById(R.id.qualityRow),
             header.findViewById(R.id.codecGroup),
-            header.findViewById<Spinner>(R.id.codecSpinner),
-            header.findViewById<Spinner>(R.id.qualitySpinner)
+            header.findViewById<Spinner>(R.id.codecSpinner)
         )
 
         picker.restore(AppSettings.lastVideo(this), AppSettings.lastQuality(this), AppSettings.lastCodec(this))
@@ -61,18 +69,29 @@ class MainActivity : AppCompatActivity() {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        header.findViewById<Button>(R.id.addBtn).setOnClickListener { addDownload() }
-        findViewById<Button>(R.id.queueBtn).setOnClickListener {
+        header.findViewById<View>(R.id.addBtn).setOnClickListener { addDownload() }
+        header.findViewById<View>(R.id.pasteBtn).setOnClickListener { pasteFromClipboard() }
+        header.findViewById<View>(R.id.historyLink).setOnClickListener {
+            startActivity(Intent(this, HistoryActivity::class.java))
+        }
+
+        findViewById<View>(R.id.navQueue).setOnClickListener {
             startActivity(Intent(this, QueueActivity::class.java))
         }
-        findViewById<Button>(R.id.playlistBtn).setOnClickListener {
-            startActivity(Intent(this, PlaylistActivity::class.java))
+        findViewById<View>(R.id.navHistory).setOnClickListener {
+            startActivity(Intent(this, HistoryActivity::class.java))
         }
-        findViewById<Button>(R.id.settingsBtn).setOnClickListener {
+        findViewById<View>(R.id.navSettings).setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
-        findViewById<Button>(R.id.historyBtn).setOnClickListener {
-            startActivity(Intent(this, HistoryActivity::class.java))
+        findViewById<View>(R.id.navHome).setOnClickListener {
+            taskList.smoothScrollToPosition(0)
+        }
+        findViewById<ImageButton>(R.id.playlistBtn).setOnClickListener {
+            startActivity(Intent(this, PlaylistActivity::class.java))
+        }
+        findViewById<ImageButton>(R.id.settingsBtn).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
 
         lifecycleScope.launch {
@@ -82,6 +101,19 @@ class MainActivity : AppCompatActivity() {
         }
 
         updateEngine()
+    }
+
+    private fun pasteFromClipboard() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        val text = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)
+            ?.toString().orEmpty()
+        val url = Regex("https?://\\S+").find(text)?.value
+        if (url == null) {
+            Toast.makeText(this, "مفيش رابط في الحافظة", Toast.LENGTH_SHORT).show()
+            return
+        }
+        urlInput.setText(url)
+        urlInput.setSelection(url.length)
     }
 
     private fun updateEngine() {
@@ -125,16 +157,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderSummary(list: List<Downloader.TaskUi>) {
+        emptyState.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
         if (list.isEmpty()) {
-            summaryText.text = "مفيش تحميلات دلوقتي"
+            summaryText.text = ""
             return
         }
-        val s = Downloader.summaryOf(list)
+        val running = list.count { it.status == Downloader.Status.RUNNING }
+        val queued = list.count { it.status == Downloader.Status.QUEUED }
         val paused = list.count { it.status == Downloader.Status.PAUSED }
         val done = list.count { it.status == Downloader.Status.DONE }
         val failed = list.count { it.status == Downloader.Status.FAILED }
-        var text = "⬇ شغّال: ${s.running}  •  ⏳ انتظار: ${s.queued}  •  ⏸ متوقف: $paused  •  ✅ تم: $done"
-        if (failed > 0) text += "  •  ⚠ فشل: $failed"
-        summaryText.text = text
+        val parts = mutableListOf<String>()
+        if (running > 0) parts.add("$running شغّال")
+        if (queued > 0) parts.add("$queued في الانتظار")
+        if (paused > 0) parts.add("$paused متوقف")
+        if (done > 0) parts.add("$done تم")
+        if (failed > 0) parts.add("$failed فشل")
+        summaryText.text = parts.joinToString(" · ")
     }
 }

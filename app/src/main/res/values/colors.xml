@@ -24,4 +24,17 @@
     <color name="md_container">#FCEAE7</color>
     <color name="md_container_high">#F7E4E1</color>
     <color name="md_container_highest">#F1DEDB</color>
+    <color name="ui_bg">#FFF8F7</color>
+    <color name="ui_card">#FFFFFF</color>
+    <color name="ui_line">#EDE0DE</color>
+    <color name="ui_field">#F6EAE8</color>
+    <color name="ui_text">#1E1A19</color>
+    <color name="ui_text2">#6B5F5D</color>
+    <color name="ui_muted">#8B7D7B</color>
+    <color name="ui_accent">#D32F2F</color>
+    <color name="ui_on_accent">#FFFFFF</color>
+    <color name="ui_pill">#F6EAE8</color>
+    <color name="ui_seg_on">#E8D6D3</color>
+    <color name="ui_brand">#E53935</color>
+    <color name="ui_pill_on">#D32F2F</color>
 </resources>
