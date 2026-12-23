@@ -42,7 +42,7 @@ class SettingsActivity : AppCompatActivity() {
     private val pickCookies =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
-            cookieStatus.setText("بنتحقق من الملف…")
+            findViewById<TextView>(R.id.cookieStatus).text = "بنتحقق من الملف…"
             lifecycleScope.launch {
                 val imported = withContext(Dispatchers.IO) { Cookies.importFrom(this@SettingsActivity, uri) }
                 if (!imported) {
