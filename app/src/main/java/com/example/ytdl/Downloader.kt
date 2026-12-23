@@ -583,6 +583,9 @@ object Downloader {
         // إعادة محاولة تلقائية (بنحدّث yt-dlp مرة في أول فشل لأن غالبًا يوتيوب غيّر حاجة)
         // يوتيوب طلب تسجيل دخول؟ نعلّم الكوكيز إنها بايظة ونقول للمستخدم يعمل إيه
         val botCheck = Cookies.isBotCheck(raw)
+        // حتى آخر عنصر في السلسلة ملاقاش حاجة: الفيديو نفسه مش بيوفر صيغة تنزيل
+        val noFormat = Regex("(?i)requested format is not available|no video formats found|no formats found")
+            .containsMatchIn(raw)
         if (botCheck) Cookies.markStale(app)
         val permanent = botCheck || Regex("(?i)private video|members-only|sign in to confirm your age|copyright|has been removed|unavailable|not available in your country")
             .containsMatchIn(raw)
@@ -632,6 +635,8 @@ object Downloader {
                 status = Status.FAILED, stopping = false, eta = "", speedBps = 0,
                 message = if (botCheck)
                     "يوتيوب طلب تسجيل دخول (كوكيز) — ظبط الكوكيز من الإعدادات والتحميل هيكمّل من مكانه"
+                else if (noFormat)
+                    "يوتيوب مش بيوفر صيغة تنزيل للفيديو ده — جرّب جودة تانية أو حدّث المحرك من الإعدادات"
                 else "فشل: ${line.take(140)}" +
                     if (keep) "\nدوس «إعادة المحاولة» وهيكمّل من مكان ما وقف" else ""
             )
@@ -667,12 +672,19 @@ object Downloader {
                 }
             }
         }
+        // الجودة الحقيقية اللي نزلت فعلًا (لو الفيديو نزل بأقل من اللي طلبه، نقول له)
+        val realH = if (t.isVideo) withContext(Dispatchers.IO) { videoHeightOf(file) } else 0
         dir.deleteRecursively()
 
         History.add(app, HistoryItem(file.name, uri.toString(), mime, System.currentTimeMillis(), t.isVideo, size))
         if (Cookies.has(app)) Cookies.markWorking(app)
 
-        val extra = if (lrcText != null) "  •  🎤 كلمات" else ""
+        val wantH = if (t.isVideo) videoHeights.getOrElse(t.quality) { 0 } else 0
+        val qualityNote =
+            if (t.isVideo && realH > 0 && wantH > 0 && realH != wantH)
+                "  •  نزّلنا ${realH}p لأن ${wantH}p مش متاحة"
+            else ""
+        val extra = (if (lrcText != null) "  •  🎤 كلمات" else "") + qualityNote
         upd(id) {
             it.copy(
                 status = Status.DONE, percent = 100, eta = "", title = file.nameWithoutExtension,
@@ -687,6 +699,20 @@ object Downloader {
         }
         Notifier.done(app, file.name, uri, mime, formatSize(size), alert = !others, total = if (!others) sessionDone else 0)
         if (!others) sessionDone = 0
+    }
+
+    /** ارتفاع الفيديو الحقيقي من الملف نفسه (0 لو مقدرناش نقراه) */
+    private fun videoHeightOf(f: File): Int = try {
+        val mmr = android.media.MediaMetadataRetriever()
+        try {
+            mmr.setDataSource(f.absolutePath)
+            mmr.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+                ?.toIntOrNull() ?: 0
+        } finally {
+            mmr.release()
+        }
+    } catch (_: Exception) {
+        0
     }
 
     /** بيجيب الكلمات ويدمجها في MP3، ويرجّع النص عشان يتحفظ كملف .lrc جنب الأغنية */
@@ -745,28 +771,37 @@ object Downloader {
             val h = videoHeights[t.quality]
             // 2K وأعلى متاحة على يوتيوب بـ VP9/AV1 فقط، فنتجاهل اختيار H.264 هنا
             val codec = if (h > 1080 && t.codec == 2) 0 else t.codec
-            req.addOption("-f", "bv*[height<=$h]+ba/b[height<=$h]")
+            // سلسلة احتياطية: اختيار الجودة مينفعش يكون هو سبب فشل التحميل
+            // 1) نفس المقاس بالظبط  2) نفس المقاس أو أقل بأي ترميز  3) أقرب مقاس موجود  4) أي حاجة متاحة
+            // (الترتيب بالظبط اللي اتطلب: "Requested format is not available" مش يتكرر تاني)
+            req.addOption(
+                "-f",
+                "bv*[height=$h]+ba/b[height=$h]" +
+                    "/bv*[height<=$h]+ba/b[height<=$h]" +
+                    "/bv*+ba/b"
+            )
             when (codec) {
                 0 -> {
-                    req.addOption("-S", "res,fps,vcodec:vp9")
+                    req.addOption("-S", "res:$h,fps,vcodec:vp9")
                     req.addOption("--merge-output-format", "webm/mkv")
                 }
                 1 -> {
-                    req.addOption("-S", "res,fps,vcodec:av01")
+                    req.addOption("-S", "res:$h,fps,vcodec:av01")
                     req.addOption("--merge-output-format", "webm/mkv")
                 }
                 else -> {
-                    req.addOption("-S", "res,fps,vcodec:h264,acodec:aac")
+                    req.addOption("-S", "res:$h,fps,vcodec:h264,acodec:aac")
                     req.addOption("--merge-output-format", "mp4/mkv")
                 }
             }
         } else {
             req.addOption("-x")
             when (t.quality) {
-                0 -> { req.addOption("-f", "ba/b"); req.addOption("--audio-format", "mp3"); req.addOption("--audio-quality", "320K") }
-                1 -> { req.addOption("-f", "ba/b"); req.addOption("--audio-format", "mp3"); req.addOption("--audio-quality", "192K") }
-                2 -> { req.addOption("-f", "ba/b"); req.addOption("--audio-format", "mp3"); req.addOption("--audio-quality", "128K") }
-                else -> { req.addOption("-f", "ba[ext=m4a]/ba/b"); req.addOption("--audio-format", "m4a") }
+                // نفس القاعدة: أي حاجة فيها صوت، وبعدها أي حاجة خالص
+                0 -> { req.addOption("-f", "ba/b/best"); req.addOption("--audio-format", "mp3"); req.addOption("--audio-quality", "320K") }
+                1 -> { req.addOption("-f", "ba/b/best"); req.addOption("--audio-format", "mp3"); req.addOption("--audio-quality", "192K") }
+                2 -> { req.addOption("-f", "ba/b/best"); req.addOption("--audio-format", "mp3"); req.addOption("--audio-quality", "128K") }
+                else -> { req.addOption("-f", "ba[ext=m4a]/ba/b/best"); req.addOption("--audio-format", "m4a") }
             }
             if (AppSettings.embedMeta(app)) req.addOption("--embed-metadata")
             if (AppSettings.embedCover(app) && !noEmbed) {
