@@ -11,7 +11,7 @@ android {
         applicationId = "com.example.ytdl"
         minSdk = 29
         targetSdk = 34
-        versionCode = 15
+        versionCode = 16
         versionName = "6.7"
     }
 

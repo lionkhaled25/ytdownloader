@@ -86,7 +86,6 @@ object Downloader {
 
     /** مهام هنعيد تشغيلها بعد ما نوقفها (لتطبيق حد سرعة جديد مثلًا) */
     private val restartAfterStop = ConcurrentHashMap.newKeySet<Long>()
-    private var updatedThisSession = false
 
     private val OUT_EXT = setOf("mp4", "mp3", "m4a", "webm", "mkv", "opus")
     private val DEST_RE = Regex("""\[(?:download|ExtractAudio)\] Destination: (.+)""")
@@ -612,12 +611,8 @@ object Downloader {
                 )
             }
             scope.launch {
-                if (!updatedThisSession) {
-                    updatedThisSession = true
-                    Engine.updateQuietly(app)
-                } else {
-                    delay(3000)
-                }
+                // مفيش تحديث تلقائي للمحرك هنا: كان بيستبدل نسخة شغالة بنسخة مش شغالة على الجهاز
+                delay(3000)
                 val t = find(id)
                 when {
                     t == null -> {}

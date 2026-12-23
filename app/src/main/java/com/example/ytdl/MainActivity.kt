@@ -149,7 +149,8 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
             }
-            if (App.engineReady) Engine.update(this@MainActivity)
+            // مفيش تحديث تلقائي للمحرك: التحديث قرار المستخدم من الإعدادات بس
+            // (التحديث الصامت هو اللي كسر التحميل قبل كده)
         }
     }
 
