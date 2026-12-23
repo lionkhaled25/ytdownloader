@@ -27,8 +27,14 @@ jobs:
         with:
           gradle-version: 8.7
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build debug APK for the emulator
+        run: |
+          # الإيميوليتور x86_64، وملفات الـ release مستثناها منه، فبنسمح بيها هنا بس
+          sed -i 's/include("arm64-v8a", "armeabi-v7a")/include("arm64-v8a", "armeabi-v7a", "x86_64")/' app/build.gradle.kts
+          sed -i 's|excludes += listOf("\*\*/x86/\*\*", "\*\*/x86_64/\*\*")|excludes += listOf("**/x86/**")|' app/build.gradle.kts
+          grep -n 'include(\|excludes +=' app/build.gradle.kts
+          gradle assembleDebug --no-daemon
+          ls -la app/build/outputs/apk/debug/
 
       - name: Enable KVM
         run: |
@@ -47,7 +53,7 @@ jobs:
           script: |
             set -x
             adb logcat -c || true
-            adb install -r app/build/outputs/apk/debug/app-debug.apk
+            adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk
             adb shell am start -n com.example.ytdl/.MainActivity
             sleep 20
 
