@@ -57,11 +57,19 @@ class ShareActivity : AppCompatActivity() {
     private fun importCookiesAndFinish(uri: Uri) {
         lifecycleScope.launch {
             val ok = withContext(Dispatchers.IO) { Cookies.importFrom(this@ShareActivity, uri) }
-            Toast.makeText(
-                this@ShareActivity,
-                if (ok) "تم استيراد كوكيز يوتيوب ✅" else "الملف مش ملف كوكيز صالح",
-                Toast.LENGTH_LONG
-            ).show()
+            if (!ok) {
+                Toast.makeText(this@ShareActivity, "الملف مش ملف كوكيز صالح", Toast.LENGTH_LONG).show()
+                finish()
+                return@launch
+            }
+            val check = withContext(Dispatchers.IO) { Cookies.validate(this@ShareActivity) }
+            val msg = when (check) {
+                Cookies.Check.OK -> "تم استيراد كوكيز يوتيوب وشغالة ✅"
+                Cookies.Check.BOT_CHECK -> "الملف اتقرا بس يوتيوب لسه بيرفض — جرّب ملف من حساب تاني"
+                Cookies.Check.NO_ENGINE -> "تم الاستيراد (محرك التحميل لسه مش جاهز للتأكد)"
+                Cookies.Check.FAILED -> "تم الاستيراد بس مش اتأكدنا منه — جرّب تحميل"
+            }
+            Toast.makeText(this@ShareActivity, msg, Toast.LENGTH_LONG).show()
             finish()
         }
     }

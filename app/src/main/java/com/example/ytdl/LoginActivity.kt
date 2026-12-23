@@ -24,7 +24,7 @@ import kotlinx.coroutines.withContext
 class LoginActivity : AppCompatActivity() {
 
     companion object {
-        const val RESULT_OK = 1
+        const val RESULT_LOGIN_OK = 1
         const val RESULT_BLOCKED = 2
     }
 
@@ -82,7 +82,7 @@ class LoginActivity : AppCompatActivity() {
             when (check) {
                 Cookies.Check.OK -> {
                     Toast.makeText(this@LoginActivity, "تمام ✅ الكوكيز شغالة", Toast.LENGTH_LONG).show()
-                    setResult(RESULT_OK)
+                    setResult(RESULT_LOGIN_OK)
                 }
                 Cookies.Check.BOT_CHECK -> {
                     Toast.makeText(
@@ -94,7 +94,7 @@ class LoginActivity : AppCompatActivity() {
                 }
                 Cookies.Check.NO_ENGINE -> {
                     Toast.makeText(this@LoginActivity, "الكوكيز اتسجلت (محرك التحميل لسه مش جاهز للتأكد)", Toast.LENGTH_LONG).show()
-                    setResult(RESULT_OK)
+                    setResult(RESULT_LOGIN_OK)
                 }
                 Cookies.Check.FAILED -> {
                     Toast.makeText(
@@ -102,7 +102,7 @@ class LoginActivity : AppCompatActivity() {
                         "الكوكيز اتسجلت بس مش اتأكدنا منها — جرّب تحميل",
                         Toast.LENGTH_LONG
                     ).show()
-                    setResult(RESULT_OK)
+                    setResult(RESULT_LOGIN_OK)
                 }
             }
             finish()

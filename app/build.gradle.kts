@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.ytdl"
         minSdk = 29
         targetSdk = 34
-        versionCode = 14
-        versionName = "6.6"
+        versionCode = 15
+        versionName = "6.7"
     }
 
     // 3 ملفات APK:

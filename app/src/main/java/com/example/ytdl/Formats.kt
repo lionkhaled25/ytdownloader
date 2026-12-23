@@ -73,7 +73,7 @@ class FormatBar(
     init {
         codec.adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, Formats.codecPills)
         typeVideo.setOnClickListener { if (!isVideo) setVideo(true) }
-        typeAudio.setOnClickListener { if (!isVideo) setVideo(false) }
+        typeAudio.setOnClickListener { if (isVideo) setVideo(false) }
         apply()
     }
 

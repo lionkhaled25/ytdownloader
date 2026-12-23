@@ -53,6 +53,8 @@ object Cookies {
             val ok = looksLikeCookies(tmp)
             if (ok) {
                 tmp.renameTo(file(ctx))
+                AppSettings.setCookiesStale(ctx, false)
+                AppSettings.setCookiesCheckedAt(ctx, 0)
             } else {
                 tmp.delete()
             }
