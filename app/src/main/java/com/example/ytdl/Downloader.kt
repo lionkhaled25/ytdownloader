@@ -586,10 +586,22 @@ object Downloader {
         val noFormat = Regex("(?i)requested format is not available|no video formats found|no formats found")
             .containsMatchIn(raw)
         if (botCheck) Cookies.markStale(app)
+        // yt-dlp رفض محرك JavaScript؟ نجرب تاني من غيره بدل ما التحميل يفشل
+        val jsRuntimeError = Regex("(?i)js runtime|javascript runtime|js challenge|jsc|quickjs|deno")
+            .containsMatchIn(raw)
         val permanent = botCheck || Regex("(?i)private video|members-only|sign in to confirm your age|copyright|has been removed|unavailable|not available in your country")
             .containsMatchIn(raw)
         // الجزء اللي نزل مش صالح للاستكمال (الرابط اتغيّر أو السيرفر مش بيدعم الاستكمال):
         // ساعتها بس نمسحه ونبدأ من الأول
+        if (jsRuntimeError && JsRuntime.disable()) {
+            upd(id) { it.copy(status = Status.QUEUED, message = "بنجرب تاني من غير محرك JavaScript…") }
+            scope.launch {
+                delay(1500)
+                schedule()
+            }
+            return
+        }
+
         val badPartial = Regex("(?i)range not satisfiable|http error 416|unable to resume|content too short")
             .containsMatchIn(raw)
         if (badPartial) {
@@ -762,6 +774,8 @@ object Downloader {
         }
         // كوكيز يوتيوب: من غيرها يوتيوب بيطلب "تأكيد إنك مش بوت" على فيديوهات كتير
         Cookies.pathOrNull(app)?.let { req.addOption("--cookies", it) }
+        // محرك JavaScript جوه التطبيق (quickjs) لحل تحديات يوتيوب
+        JsRuntime.path(app)?.let { req.addOption("--js-runtimes", "quickjs:$it") }
 
         // لو السرعة فضلت تحت 20 كيلو/ث 3 ثواني، نعتبرها تخنيق ونطلب رابط جديد ونكمّل
         // (20K مش 50K عشان مع 4 اتصالات سرعة كل اتصال بتبقى أقل من الإجمالي)

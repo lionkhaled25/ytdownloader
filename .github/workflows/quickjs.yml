@@ -1,0 +1,49 @@
+name: Build quickjs for Android
+
+# يبني quickjs-ng (محرك JavaScript اللي yt-dlp محتاجه) لكل معمارية،
+# والملفات الناتجة تتنسخ في app/src/main/jniLibs/<abi>/libqjs.so
+
+on:
+  workflow_dispatch:
+
+jobs:
+  quickjs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show NDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/ndk" || true
+
+      - name: Build qjs for each ABI
+        run: |
+          set -euo pipefail
+          NDK="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)"
+          echo "NDK=$NDK"
+          curl -sSL -o /tmp/qjs.tar.gz https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.18.0.tar.gz
+          tar -xzf /tmp/qjs.tar.gz -C /tmp
+          SRC="$(ls -d /tmp/quickjs-* | head -1)"
+          echo "SRC=$SRC"
+          mkdir -p out
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cmake -B "/tmp/b-$abi" -S "$SRC" \
+              -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+              -DANDROID_ABI="$abi" \
+              -DANDROID_PLATFORM=android-29 \
+              -DCMAKE_BUILD_TYPE=MinSizeRel \
+              -DQJS_BUILD_LIBC=ON
+            cmake --build "/tmp/b-$abi" -j"$(nproc)"
+            BIN="$(find "/tmp/b-$abi" -type f -name qjs | head -1)"
+            echo "$abi -> $BIN"
+            "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$BIN" || true
+            mkdir -p "out/$abi"
+            cp "$BIN" "out/$abi/libqjs.so"
+            ls -l "out/$abi/libqjs.so"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quickjs-android
+          path: out/**/libqjs.so

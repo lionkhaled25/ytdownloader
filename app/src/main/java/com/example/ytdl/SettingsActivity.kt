@@ -125,10 +125,15 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun showVersion() {
         lifecycleScope.launch {
+            val v = Engine.version(this@SettingsActivity)
+            val js = withContext(Dispatchers.IO) {
+                JsRuntime.available(this@SettingsActivity)
+            }
             findViewById<TextView>(R.id.engineVersion).text =
-                "نسخة yt-dlp: " + Engine.version(this@SettingsActivity) +
-                    "\nنسخة مؤقتة (pin) متثبتة على آخر إصدار بيشتغل من غير محرك JavaScript. " +
-                    "متوقَّع إنها تتوقف لما يوتيوب يتغير، وساعتها محتاجة تحديث من المطوّر."
+                "نسخة yt-dlp: $v" +
+                    "\nمحرك JavaScript: " + (if (js) "متاح ✅" else "غير متاح ⚠️") +
+                    "\nالتحديث مش بيحصل لوحده أبدًا. لو النسخة الجديدة مشتغلتش على جهازك، " +
+                    "التطبيق بيرجّع القديمة تلقائيًا."
         }
     }
 
@@ -212,11 +217,18 @@ class SettingsActivity : AppCompatActivity() {
         cbRetry.setOnCheckedChangeListener { _, c -> AppSettings.setAutoRetry(this, c) }
 
         showVersion()
-        // التحديث مقفول في نسخة التجربة: أي تحديث دلوقتي بينزّل نسخة محتاجة محرك JavaScript
-        // وبتوقف التحميل خالص على الموبايل، ودي بالظبط المشكلة اللي بنحلها
         val updateBtn = findViewById<Button>(R.id.updateBtn)
-        updateBtn.isEnabled = false
-        updateBtn.text = "🔒 التحديث مقفول في نسخة التجربة دي"
+        updateBtn.setOnClickListener {
+            updateBtn.isEnabled = false
+            updateBtn.text = "جاري التحديث..."
+            lifecycleScope.launch {
+                val msg = Engine.updateNow(this@SettingsActivity)
+                Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
+                updateBtn.isEnabled = true
+                updateBtn.text = "🔄 حدّث yt-dlp دلوقتي"
+                showVersion()
+            }
+        }
 
         val cbCover = findViewById<CheckBox>(R.id.cbCover)
         cbCover.isChecked = AppSettings.embedCover(this)
