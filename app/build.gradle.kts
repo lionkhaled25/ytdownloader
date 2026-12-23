@@ -12,7 +12,7 @@ android {
         minSdk = 29
         targetSdk = 34
         versionCode = 17
-        versionName = "6.7"
+        versionName = "7.0"
     }
 
     // 3 ملفات APK:
