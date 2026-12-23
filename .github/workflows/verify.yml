@@ -50,45 +50,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            set -x
-            adb logcat -c || true
-            adb install -r app/build/outputs/apk/debug/app-x86_64-debug.apk
-            adb shell am start -n com.example.ytdl/.MainActivity
-            sleep 20
-
-            tap_text() {
-              adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-              adb shell cat /sdcard/ui.xml > /tmp/ui.xml
-              B=$(grep -o "text=\"$1\"[^>]*" /tmp/ui.xml | grep -o 'bounds="\[[0-9]*,[0-9]*\]\[[0-9]*,[0-9]*\]"' | head -1)
-              echo "bounds for $1: $B"
-              [ -z "$B" ] && return 1
-              set -- $(echo "$B" | tr -dc '0-9,' | tr ',' ' ')
-              adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 ))
-              return 0
-            }
-
-            # 1) الإعدادات: لازم يبان "محرك JavaScript: متاح"
-            tap_text "الإعدادات" || true
-            sleep 4
-            adb shell input swipe 540 1800 540 900 300
-            sleep 2
-            adb exec-out screencap -p > settings.png
-
-            # 2) تحميل حقيقي من شاشة المشاركة
-            adb shell am start -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "https://www.youtube.com/watch?v=dQw4w9WgXcQ" -n com.example.ytdl/.ShareActivity
-            sleep 8
-            adb exec-out screencap -p > share.png
-            tap_text "تحميل" || true
-            sleep 10
-            adb exec-out screencap -p > download1.png
-            sleep 45
-            adb exec-out screencap -p > download2.png
-
-            # 3) لوج التطبيق
-            adb logcat -d > logcat.txt || true
-            grep -iE "ytdl|youtube|js|quickjs|python|error" logcat.txt | tail -200 > applog.txt || true
-            ls -la *.png *.txt
+          script: bash scripts/verify-emulator.sh
 
       - uses: actions/upload-artifact@v4
         with:
