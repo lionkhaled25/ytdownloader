@@ -38,6 +38,17 @@ object AppSettings {
     val themeLabels = listOf("تلقائي (زي الموبايل)", "فاتح", "داكن (أسود AMOLED)")
     fun theme(c: Context): Int = p(c).getInt("theme", 2).coerceIn(0, 2)
     fun setTheme(c: Context, v: Int) = p(c).edit().putInt("theme", v).apply()
+    /**
+     * مرة واحدة بس: أي تثبيت قديم كان بيتابع وضع الموبايل (فاتح) بيتحوّل للأسود،
+     * عشان التطبيق يفتح أسود زي ما هو المفروض. المستخدم يقدر يغيّرها بعد كده من الإعدادات.
+     */
+    fun migrateThemeOnce(c: Context) {
+        val sp = p(c)
+        if (sp.getBoolean("themeMigratedV2", false)) return
+        if (sp.getInt("theme", 2) != 2) setTheme(c, 2)
+        sp.edit().putBoolean("themeMigratedV2", true).apply()
+    }
+
     fun applyTheme(c: Context) {
         androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
             when (theme(c)) {

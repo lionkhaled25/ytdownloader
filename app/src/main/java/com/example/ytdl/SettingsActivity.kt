@@ -126,14 +126,25 @@ class SettingsActivity : AppCompatActivity() {
     private fun showVersion() {
         lifecycleScope.launch {
             val v = Engine.version(this@SettingsActivity)
-            val js = withContext(Dispatchers.IO) {
-                JsRuntime.available(this@SettingsActivity)
-            }
-            findViewById<TextView>(R.id.engineVersion).text =
+            val js = withContext(Dispatchers.IO) { JsRuntime.available(this@SettingsActivity) }
+            val jsReason = withContext(Dispatchers.IO) { JsRuntime.reason(this@SettingsActivity) }
+            val view = findViewById<TextView>(R.id.engineVersion)
+            view.text =
                 "نسخة yt-dlp: $v" +
-                    "\nمحرك JavaScript: " + (if (js) "متاح ✅" else "غير متاح ⚠️") +
+                    "\nمحرك JavaScript: " +
+                    (if (js) "متاح ✅" else "غير متاح ⚠️ — " + (jsReason ?: "سبب غير معروف")) +
                     "\nالتحديث مش بيحصل لوحده أبدًا. لو النسخة الجديدة مشتغلتش على جهازك، " +
-                    "التطبيق بيرجّع القديمة تلقائيًا."
+                    "التطبيق بيرجّع القديمة تلقائيًا." +
+                    (if (js) "" else "\n(دوس هنا للتفاصيل)")
+            view.setOnClickListener {
+                if (js) return@setOnClickListener
+                val d = JsRuntime.detail(this@SettingsActivity) ?: "مفيش تفاصيل"
+                androidx.appcompat.app.AlertDialog.Builder(this@SettingsActivity)
+                    .setTitle("محرك JavaScript")
+                    .setMessage(d)
+                    .setPositiveButton("تمام") { dd, _ -> dd.dismiss() }
+                    .show()
+            }
         }
     }
 

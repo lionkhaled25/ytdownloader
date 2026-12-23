@@ -50,6 +50,16 @@ adb shell input swipe 540 1700 540 700 300
 sleep 2
 adb exec-out screencap -p > settings.png
 
+# لازم سطر "محرك JavaScript: متاح" يبان، وإلا البناء ده مش صالح للتسليم
+dump_ui
+if grep -q 'text="محرك JavaScript: متاح' /tmp/ui.xml; then
+  echo "JS_RUNTIME_OK"
+else
+  echo "JS_RUNTIME_UNAVAILABLE"
+  grep -o 'text="محرك JavaScript[^"]*"' /tmp/ui.xml | head -3
+  exit 1
+fi
+
 # 2) تحميل حقيقي من شاشة المشاركة
 adb shell am start -a android.intent.action.SEND -t text/plain \
   --es android.intent.extra.TEXT "https://www.youtube.com/watch?v=dQw4w9WgXcQ" \

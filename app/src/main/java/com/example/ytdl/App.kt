@@ -36,6 +36,7 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppSettings.migrateThemeOnce(this)
         AppSettings.applyTheme(this)
         Notifier.ensureChannels(this)
         // القايمة بترجع فورًا، والمحرك بيتجهز في الخلفية عشان التطبيق يفتح بسرعة
