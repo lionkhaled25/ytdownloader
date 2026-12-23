@@ -66,7 +66,20 @@ class SettingsActivity : AppCompatActivity() {
             this, android.R.layout.simple_spinner_dropdown_item, AppSettings.speedLabels
         )
         speedSpinner.setSelection(AppSettings.speedIndex(this))
-        speedSpinner.onSelected { pos -> AppSettings.setSpeedIndex(this, pos) }
+        speedSpinner.onSelected { pos ->
+            // الفلتر ده مهم: الـ listener بيتردّ أول مرة لوحده عند الرسم،
+            // من غيره فتح شاشة الإعدادات كان بيعيد تشغيل التحميلات الشغالة
+            if (pos != AppSettings.speedIndex(this)) {
+                AppSettings.setSpeedIndex(this, pos)
+                val n = Downloader.applySpeedLimitNow()
+                Toast.makeText(
+                    this,
+                    if (n > 0) "الحد الجديد بيتطبّق على $n تحميل شغّال (بيكمّل من مكانه)"
+                    else "الحد الجديد هيتطبّق على التحميلات الجاية",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
 
         val themeSpinner = findViewById<Spinner>(R.id.themeSpinner)
         themeSpinner.adapter = ArrayAdapter(

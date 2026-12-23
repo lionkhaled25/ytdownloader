@@ -140,7 +140,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="الحد بيتطبّق على كل فيديو لوحده، يعني 3 تحميلات بحد 1 MB/s = حوالي 3 MB/s في المجموع. بيسري على التحميلات اللي بتبدأ بعد التغيير."
+                android:text="الحد بيتطبّق على كل فيديو لوحده، يعني 3 تحميلات بحد 1 MB/s = حوالي 3 MB/s في المجموع. لو غيّرته واحنا بنحمّل، التحميل الشغّال بيكمّل من مكانه بالحد الجديد."
                 android:textSize="12sp" />
 
             <TextView

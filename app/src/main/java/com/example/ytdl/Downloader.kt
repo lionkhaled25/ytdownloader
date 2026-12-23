@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.delay
@@ -82,6 +83,9 @@ object Downloader {
 
     /** مهام اتوقفت لوحدها لأن الواي فاي فصل (وهترجع لوحدها) */
     private val netPaused = ConcurrentHashMap.newKeySet<Long>()
+
+    /** مهام هنعيد تشغيلها بعد ما نوقفها (لتطبيق حد سرعة جديد مثلًا) */
+    private val restartAfterStop = ConcurrentHashMap.newKeySet<Long>()
     private var updatedThisSession = false
 
     private val OUT_EXT = setOf("mp4", "mp3", "m4a", "webm", "mkv", "opus")
@@ -101,17 +105,17 @@ object Downloader {
 
     fun init(ctx: Context) {
         app = ctx.applicationContext
+        migrateOldPartials()
         val saved = QueueStore.load(app)
         if (saved.isNotEmpty()) {
             nextId.set(saved.maxOf { it.id } + 1)
-            // اللي كان شغّال وفيه تقدّم: نعلّمه resume عشان يكمل من مكانه
+            // اللي كان شغّال ولسه فيه ملف جزئي على الديسك: نعلّمه resume عشان يكمل من مكانه
             saved.forEach { t ->
-                if (t.status == Status.QUEUED && t.percent > 0) {
-                    runtimes.getOrPut(t.id) { Rt() }.resume = true
-                }
+                if (hasPartial(t.id)) runtimes.getOrPut(t.id) { Rt() }.resume = true
             }
             _tasks.value = saved
         }
+        cleanupOrphanPartials()
         // أي تغيير في القايمة يتحفظ على الديسك (بنقلل الكتابة: لما الحالة أو كل 10% يتغيروا)
         scope.launch {
             tasks
@@ -125,6 +129,52 @@ object Downloader {
         }
         registerNetworkWatcher()
         if (saved.isNotEmpty()) schedule()
+    }
+
+    // ==================== ملفات التحميل المؤقتة ====================
+
+    /**
+     * مجلد المهمة على الديسك. في noBackupFilesDir مش الكاش:
+     * الكاش ممكن النظام يمسحه لو المساحة قلت، وساعتها التحميل الكبير كان بيبدأ من الأول.
+     */
+    private fun workDir(id: Long) = File(app.noBackupFilesDir, "dl/$id")
+
+    /** هل فيه ملف جزئي نزل فعلًا (يعني ينفع نكمّل من مكانه)؟ */
+    private fun hasPartial(id: Long): Boolean =
+        workDir(id).listFiles()?.any { it.isFile && it.length() > 0 } == true
+
+    /** نقل الملفات الجزئية اللي كانت بتتحفظ في الكاش في النسخ القديمة */
+    private fun migrateOldPartials() {
+        try {
+            val old = File(app.cacheDir, "dl")
+            if (!old.isDirectory) return
+            val fresh = File(app.noBackupFilesDir, "dl")
+            fresh.mkdirs()
+            old.listFiles()?.forEach { src ->
+                val dst = File(fresh, src.name)
+                if (!dst.exists()) {
+                    if (!src.renameTo(dst)) {
+                        try {
+                            src.copyRecursively(dst, overwrite = true)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+                if (dst.exists()) src.deleteRecursively()
+            }
+            old.deleteRecursively()
+        } catch (_: Exception) {
+        }
+    }
+
+    /** مسح أي ملفات جزئية ملهاش مهمة مفتوحة في القايمة */
+    private fun cleanupOrphanPartials() {
+        try {
+            val root = File(app.noBackupFilesDir, "dl")
+            val keep = _tasks.value.map { it.id.toString() }.toSet()
+            root.listFiles()?.forEach { if (it.name !in keep) it.deleteRecursively() }
+        } catch (_: Exception) {
+        }
     }
 
     // ==================== الواي فاي فقط ====================
@@ -246,6 +296,11 @@ object Downloader {
     private fun procId(id: Long) = "ytdl-$id"
 
     fun pause(id: Long) {
+        restartAfterStop.remove(id)
+        pauseInternal(id)
+    }
+
+    private fun pauseInternal(id: Long) {
         val t = find(id) ?: return
         when (t.status) {
             Status.RUNNING -> {
@@ -270,6 +325,7 @@ object Downloader {
 
     fun cancel(id: Long) {
         val t = find(id) ?: return
+        restartAfterStop.remove(id)
         if (t.status == Status.RUNNING) {
             val rt = runtimes[id] ?: return
             rt.stop = Stop.CANCEL
@@ -278,22 +334,55 @@ object Downloader {
         } else {
             removeTask(id)
             runtimes.remove(id)
-            File(app.cacheDir, "dl/$id").deleteRecursively()
+            workDir(id).deleteRecursively()
             schedule()
         }
     }
 
     fun remove(id: Long) {
         val t = find(id) ?: return
-        if (t.status == Status.DONE || t.status == Status.FAILED) removeTask(id)
+        if (t.status == Status.DONE || t.status == Status.FAILED) {
+            removeTask(id)
+            runtimes.remove(id)
+            restartAfterStop.remove(id)
+            workDir(id).deleteRecursively()
+        }
     }
 
     fun retry(id: Long) {
         val t = find(id) ?: return
         if (t.status != Status.FAILED) return
-        runtimes[id]?.let { it.resume = false; it.retries = 0 }
-        upd(id) { it.copy(status = Status.QUEUED, percent = 0, eta = "", message = "في الانتظار") }
+        // لو فيه جزء نزل قبل كده، نكمّل منه بدل ما نبدأ من الصفر
+        val keep = hasPartial(id)
+        runtimes.getOrPut(id) { Rt() }.apply {
+            resume = keep
+            retries = 0
+        }
+        upd(id) {
+            it.copy(
+                status = Status.QUEUED,
+                percent = if (keep) it.percent else 0,
+                eta = "",
+                speedBps = 0,
+                message = if (keep) "هيكمّل من مكان ما وقف" else "في الانتظار"
+            )
+        }
         schedule()
+    }
+
+    /**
+     * حد السرعة بيتقرأ وقت بدء التحميل، فلو المستخدم غيّره واحنا بنحمّل،
+     * بنعيد تشغيل التحميلات الشغالة وهيا بتكمّل من مكانها (--continue).
+     * بيرجّع عدد التحميلات اللي هتتأثر.
+     */
+    fun applySpeedLimitNow(): Int {
+        val running = _tasks.value.filter { it.status == Status.RUNNING && !it.stopping }
+        if (running.isEmpty()) return 0
+        running.forEach { t ->
+            restartAfterStop.add(t.id)
+            pauseInternal(t.id)
+        }
+        return running.size
     }
 
     fun pauseAll() {
@@ -351,7 +440,7 @@ object Downloader {
 
     private suspend fun runTask(id: Long, rt: Rt) {
         val t0 = find(id) ?: return
-        val dir = File(app.cacheDir, "dl/$id")
+        val dir = workDir(id)
         try {
             if (!rt.resume) dir.deleteRecursively()
             dir.mkdirs()
@@ -382,12 +471,26 @@ object Downloader {
 
     private fun runYtdlp(t: TaskUi, dir: File, rt: Rt, noEmbed: Boolean) {
         val pid = procId(t.id)
+        var lastUiAt = 0L
+        var lastTitle = t.title
+        var smoothSpeed = 0.0
         YoutubeDL.getInstance().execute(buildRequest(t, dir, noEmbed), pid) { p, eta, line ->
             // لو ضغطنا إيقاف/إلغاء قبل ما العملية تتسجّل، نكرر الإيقاف هنا
             if (rt.stop != null) YoutubeDL.getInstance().destroyProcessById(pid)
             val newTitle = titleFrom(line)
             val sizeB = SIZE_RE.find(line)?.let { sizeToBytes(it.groupValues[1]) }
             val speedB = SPEED_RE.find(line)?.let { sizeToBytes(it.groupValues[1]) }
+            // متوسط متحرّك: سرعة yt-dlp بتتغير كل لحظة، فالرقم كان بيرعش 3 ميجا / 2 كيلو / 250 كيلو
+            if (speedB != null && speedB > 0) {
+                smoothSpeed = if (smoothSpeed <= 0.0) speedB.toDouble() else smoothSpeed * 0.7 + speedB * 0.3
+            }
+            val now = SystemClock.elapsedRealtime()
+            val titleChanged = newTitle != null && newTitle != lastTitle
+            // بنحدّث الشاشة ~3 مرات في الثانية بدل كل سطر (كل سطر كان بيرسم القايمة من الأول)
+            if (!titleChanged && now - lastUiAt < 350) return@execute
+            lastUiAt = now
+            if (newTitle != null) lastTitle = newTitle
+            val shown = if (speedB != null && speedB > 0) smoothSpeed.toLong() else null
             upd(t.id) { s ->
                 s.copy(
                     title = newTitle ?: s.title,
@@ -395,7 +498,7 @@ object Downloader {
                     eta = if (p >= 0) fmtEta(eta) else s.eta,
                     message = if (line.isNotBlank()) line.trim().take(100) else s.message,
                     totalBytes = sizeB ?: s.totalBytes,
-                    speedBps = speedB ?: s.speedBps
+                    speedBps = shown ?: s.speedBps
                 )
             }
         }
@@ -412,8 +515,18 @@ object Downloader {
         rt.stop = null
         if (reason == Stop.PAUSE) {
             rt.resume = true
-            upd(id) { it.copy(status = Status.PAUSED, stopping = false, message = "متوقف مؤقتًا") }
+            // كان إيقاف مؤقت عشان نطبّق إعداد جديد؟ نرجّعه للانتظار فورًا (بيكمّل من مكانه)
+            if (restartAfterStop.remove(id)) {
+                upd(id) {
+                    it.copy(status = Status.QUEUED, stopping = false, speedBps = 0, message = "في الانتظار")
+                }
+                return
+            }
+            upd(id) {
+                it.copy(status = Status.PAUSED, stopping = false, speedBps = 0, message = "متوقف مؤقتًا")
+            }
         } else {
+            restartAfterStop.remove(id)
             removeTask(id)
             runtimes.remove(id)
             dir.deleteRecursively()
@@ -429,15 +542,26 @@ object Downloader {
         // إعادة محاولة تلقائية (بنحدّث yt-dlp مرة في أول فشل لأن غالبًا يوتيوب غيّر حاجة)
         val permanent = Regex("(?i)private video|members-only|sign in to confirm your age|copyright|has been removed|unavailable|not available in your country")
             .containsMatchIn(raw)
+        // الجزء اللي نزل مش صالح للاستكمال (الرابط اتغيّر أو السيرفر مش بيدعم الاستكمال):
+        // ساعتها بس نمسحه ونبدأ من الأول
+        val badPartial = Regex("(?i)range not satisfiable|http error 416|unable to resume|content too short")
+            .containsMatchIn(raw)
+        if (badPartial) {
+            dir.deleteRecursively()
+            dir.mkdirs()
+        }
+        // أي فشل تاني (النت قطع، السيرفر قفل الاتصال، التطبيق اتقفل) بنكمّل بعده من نفس المكان
+        val keep = !badPartial && hasPartial(id)
+        rt.resume = keep
         if (AppSettings.autoRetry(app) && !permanent && rt.retries < MAX_RETRIES) {
             rt.retries++
             val n = rt.retries
-            rt.resume = false
-            dir.deleteRecursively()
             upd(id) {
                 it.copy(
-                    status = Status.RUNNING, stopping = false, eta = "", percent = 0,
-                    message = "🔄 فشل، إعادة المحاولة ($n/$MAX_RETRIES)..."
+                    status = Status.RUNNING, stopping = false, eta = "", speedBps = 0,
+                    percent = if (keep) it.percent else 0,
+                    message = if (keep) "🔄 الاتصال اتقطع — بنكمّل من مكان ما وقف ($n/$MAX_RETRIES)"
+                    else "🔄 فشل، إعادة المحاولة ($n/$MAX_RETRIES)..."
                 )
             }
             scope.launch {
@@ -459,12 +583,20 @@ object Downloader {
             }
             return
         }
-        upd(id) { it.copy(status = Status.FAILED, stopping = false, eta = "", message = "فشل: ${line.take(160)}") }
-        dir.deleteRecursively()
+        upd(id) {
+            it.copy(
+                status = Status.FAILED, stopping = false, eta = "", speedBps = 0,
+                message = "فشل: ${line.take(140)}" +
+                    if (keep) "\nدوس «إعادة المحاولة» وهيكمّل من مكان ما وقف" else ""
+            )
+        }
+        // بنسيب الملف الجزئي لو ينفع نكمّل منه، ونمسحه لو الفيديو نفسه مش متاح
+        if (permanent || badPartial) dir.deleteRecursively()
         Notifier.failed(app, title, line.take(120))
     }
 
     private suspend fun finishTask(id: Long, t: TaskUi, dir: File) {
+        restartAfterStop.remove(id)
         val file = dir.listFiles()
             ?.filter { it.isFile && it.extension.lowercase() in OUT_EXT }
             ?.maxByOrNull { it.length() }
@@ -542,7 +674,20 @@ object Downloader {
         req.addOption("--continue")
         req.addOption("--no-mtime")
         req.addOption("-o", dir.absolutePath + "/%(title).80s.%(ext)s")
-        AppSettings.speedLimit(app)?.let { req.addOption("--limit-rate", it) }
+
+        val limit = AppSettings.speedLimit(app)
+        if (limit != null) {
+            req.addOption("--limit-rate", limit)
+            // yt-dlp بيطبّق الحد على كل جزء لوحده، فاتصال واحد بس عشان الحد يتحترم
+            req.addOption("--concurrent-fragments", "1")
+        } else {
+            // من غير حد: أكتر من اتصال = سرعة أعلى وأثبت
+            // (يوتيوب بيخنق الاتصال الواحد، فالسرعة كانت بتقع من 3 ميجا لـ2 كيلو)
+            req.addOption("--concurrent-fragments", "4")
+        }
+        // لو السرعة فضلت تحت 20 كيلو/ث 3 ثواني، نعتبرها تخنيق ونطلب رابط جديد ونكمّل
+        // (20K مش 50K عشان مع 4 اتصالات سرعة كل اتصال بتبقى أقل من الإجمالي)
+        req.addOption("--throttled-rate", "20K")
 
         if (t.isVideo) {
             val h = videoHeights[t.quality]
