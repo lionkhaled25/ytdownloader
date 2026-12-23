@@ -89,6 +89,8 @@ class PlaylistActivity : AppCompatActivity() {
         req.addOption("--playlist-end", "500")
         req.addOption("-J")
         Cookies.pathOrNull(applicationContext)?.let { req.addOption("--cookies", it) }
+        // نفس محرك JavaScript اللي التحميل بيستخدمه، عشان قوايم التشغيل تتجاب بنفس الطريقة
+        JsRuntime.path(applicationContext)?.let { req.addOption("--js-runtimes", "quickjs:$it") }
         YoutubeDL.getInstance().execute(req, "pl-fetch") { _, _, _ -> }.out
     }
 
