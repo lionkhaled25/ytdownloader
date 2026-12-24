@@ -10,7 +10,7 @@ import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -19,7 +19,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class HistoryActivity : AppCompatActivity() {
+class HistoryFragment : Fragment(R.layout.activity_history) {
 
     private lateinit var listView: ListView
     private lateinit var emptyText: TextView
@@ -27,15 +27,14 @@ class HistoryActivity : AppCompatActivity() {
     private val items = mutableListOf<HistoryItem>()
     private val fmt = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.getDefault())
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_history)
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
 
-        listView = findViewById(R.id.historyList)
-        emptyText = findViewById(R.id.emptyText)
+        listView = view.findViewById(R.id.historyList)
+        emptyText = view.findViewById(R.id.emptyText)
 
         adapter = object : ArrayAdapter<HistoryItem>(
-            this@HistoryActivity, R.layout.item_history, R.id.hTitle, items
+            requireContext(), R.layout.item_history, R.id.hTitle, items
         ) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 val v = super.getView(position, convertView, parent)
@@ -59,17 +58,17 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     private fun exists(uri: Uri): Boolean = try {
-        contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+        requireContext().contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
     } catch (_: Exception) {
         false
     }
 
     private fun reload() {
-        lifecycleScope.launch {
-            val all = History.load(this@HistoryActivity)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val all = History.load(requireContext())
             // فحص وجود الملفات I/O على كل عنصر، فبيحصل في الخلفية عشان الشاشة متهنجش
             val alive = withContext(Dispatchers.IO) { all.filter { exists(Uri.parse(it.uri)) } }
-            all.filter { it !in alive }.forEach { History.remove(this@HistoryActivity, it.uri) }
+            all.filter { it !in alive }.forEach { History.remove(requireContext(), it.uri) }
             items.clear()
             items.addAll(alive)
             adapter.notifyDataSetChanged()
@@ -85,17 +84,18 @@ class HistoryActivity : AppCompatActivity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             )
         } catch (_: Exception) {
-            Toast.makeText(this, "مفيش تطبيق يقدر يفتح الملف ده", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "مفيش تطبيق يقدر يفتح الملف ده", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun deleteFile(item: HistoryItem): Boolean {
         val uri = Uri.parse(item.uri)
         return try {
-            if (android.provider.DocumentsContract.isDocumentUri(this, uri)) {
-                android.provider.DocumentsContract.deleteDocument(contentResolver, uri)
+            val cr = requireContext().contentResolver
+            if (android.provider.DocumentsContract.isDocumentUri(requireContext(), uri)) {
+                android.provider.DocumentsContract.deleteDocument(cr, uri)
             } else {
-                contentResolver.delete(uri, null, null) > 0
+                cr.delete(uri, null, null) > 0
             }
         } catch (_: Exception) {
             false
@@ -103,29 +103,29 @@ class HistoryActivity : AppCompatActivity() {
     }
 
     private fun confirmDelete(item: HistoryItem) {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(requireContext())
             .setTitle("مسح الملف؟")
             .setMessage(item.name)
             .setPositiveButton("مسح الملف من الموبايل") { _, _ ->
                 if (deleteFile(item)) {
-                    History.remove(this, item.uri)
+                    History.remove(requireContext(), item.uri)
                     reload()
                 } else {
-                    Toast.makeText(this, "مقدرتش أمسح الملف، امسحه من تطبيق الملفات", Toast.LENGTH_LONG).show()
+                    Toast.makeText(requireContext(), "مقدرتش أمسح الملف، امسحه من تطبيق الملفات", Toast.LENGTH_LONG).show()
                 }
             }
-            .setNeutralButton("من القايمة بس") { _, _ -> History.remove(this, item.uri); reload() }
+            .setNeutralButton("من القايمة بس") { _, _ -> History.remove(requireContext(), item.uri); reload() }
             .setNegativeButton("رجوع", null)
             .show()
     }
 
     private fun showMenu(item: HistoryItem) {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(requireContext())
             .setTitle(item.name)
             .setItems(arrayOf("فتح", "حذف من القائمة فقط", "حذف الملف من الموبايل")) { _, which ->
                 when (which) {
                     0 -> openItem(item)
-                    1 -> { History.remove(this, item.uri); reload() }
+                    1 -> { History.remove(requireContext(), item.uri); reload() }
                     2 -> {
                         confirmDelete(item)
                     }

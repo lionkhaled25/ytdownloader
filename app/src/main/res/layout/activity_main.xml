@@ -5,74 +5,12 @@
     android:background="@color/ui_bg"
     android:orientation="vertical">
 
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="20dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="4dp">
-
-        <LinearLayout
-            android:layout_width="26dp"
-            android:layout_height="26dp"
-            android:background="@drawable/bg_brand"
-            android:gravity="center">
-
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:contentDescription="logo"
-                android:src="@drawable/ic_download_black" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="9dp"
-            android:layout_weight="1"
-            android:letterSpacing="0.01"
-            android:text="YT Downloader"
-            android:textColor="@color/ui_text"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-
-        <ImageButton
-            android:id="@+id/playlistBtn"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_iconbtn"
-            android:contentDescription="playlist"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_list" />
-
-        <ImageButton
-            android:id="@+id/settingsBtn"
-            android:layout_width="38dp"
-            android:layout_height="38dp"
-            android:background="@drawable/bg_iconbtn"
-            android:contentDescription="settings"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_settings" />
-    </LinearLayout>
-
-    <ListView
-        android:id="@+id/taskList"
+    <!-- الشاشات بتتبدّل هنا، والشريط تحت ثابت -->
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/content"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false"
-        android:divider="@android:color/transparent"
-        android:dividerHeight="0dp"
-        android:paddingStart="20dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="12dp"
-        android:scrollbars="none" />
+        android:layout_weight="1" />
 
     <View
         android:layout_width="match_parent"
@@ -80,6 +18,7 @@
         android:background="@color/ui_line" />
 
     <LinearLayout
+        android:id="@+id/bottomBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/ui_bg"
@@ -92,40 +31,45 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="?attr/selectableItemBackground"
             android:gravity="center"
             android:orientation="vertical">
 
             <ImageView
+                android:id="@+id/navHomeIcon"
                 android:layout_width="23dp"
                 android:layout_height="23dp"
-                android:contentDescription="home"
+                android:contentDescription="الرئيسية"
                 android:src="@drawable/ic_home" />
 
             <TextView
+                android:id="@+id/navHomeLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
                 android:text="الرئيسية"
-                android:textColor="@color/ui_accent"
+                android:textColor="@color/ui_muted"
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
-
         <LinearLayout
             android:id="@+id/navQueue"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="?attr/selectableItemBackground"
             android:gravity="center"
             android:orientation="vertical">
 
             <ImageView
+                android:id="@+id/navQueueIcon"
                 android:layout_width="23dp"
                 android:layout_height="23dp"
-                android:contentDescription="downloads"
+                android:contentDescription="التحميلات"
                 android:src="@drawable/ic_nav_downloads" />
 
             <TextView
+                android:id="@+id/navQueueLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -134,22 +78,24 @@
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
-
         <LinearLayout
             android:id="@+id/navHistory"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="?attr/selectableItemBackground"
             android:gravity="center"
             android:orientation="vertical">
 
             <ImageView
+                android:id="@+id/navHistoryIcon"
                 android:layout_width="23dp"
                 android:layout_height="23dp"
-                android:contentDescription="history"
+                android:contentDescription="السجل"
                 android:src="@drawable/ic_history" />
 
             <TextView
+                android:id="@+id/navHistoryLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
@@ -158,22 +104,24 @@
                 android:textSize="10.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
-
         <LinearLayout
             android:id="@+id/navSettings"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:background="?attr/selectableItemBackground"
             android:gravity="center"
             android:orientation="vertical">
 
             <ImageView
+                android:id="@+id/navSettingsIcon"
                 android:layout_width="23dp"
                 android:layout_height="23dp"
-                android:contentDescription="settings"
+                android:contentDescription="الإعدادات"
                 android:src="@drawable/ic_settings" />
 
             <TextView
+                android:id="@+id/navSettingsLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"

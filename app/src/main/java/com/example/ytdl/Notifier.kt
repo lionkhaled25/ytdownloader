@@ -39,7 +39,8 @@ object Notifier {
     }
 
     private fun openApp(ctx: Context): PendingIntent {
-        val i = Intent(ctx, QueueActivity::class.java)
+        val i = Intent(ctx, MainActivity::class.java)
+        i.putExtra("tab", MainActivity.TAB_QUEUE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(
             ctx, 0, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

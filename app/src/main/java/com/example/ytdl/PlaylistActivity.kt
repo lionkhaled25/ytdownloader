@@ -210,7 +210,7 @@ class PlaylistActivity : AppCompatActivity() {
             picker.isVideo, picker.qualityIndex, picker.codecIndex, folder
         )
         Toast.makeText(this, "تمت إضافة ${chosen.size} للقايمة ✅", Toast.LENGTH_SHORT).show()
-        startActivity(Intent(this, QueueActivity::class.java))
+        startActivity(Intent(this, MainActivity::class.java).putExtra("tab", MainActivity.TAB_QUEUE))
         finish()
     }
 }

@@ -105,7 +105,7 @@ class ShareActivity : AppCompatActivity() {
             dialog.dismiss()
         }
         v.findViewById<View>(R.id.sheetQueue).setOnClickListener {
-            startActivity(Intent(this, QueueActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(Intent(this, MainActivity::class.java).putExtra("tab", MainActivity.TAB_QUEUE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             dialog.dismiss()
         }
         v.findViewById<ImageButton>(R.id.sheetClose).setOnClickListener { dialog.dismiss() }

@@ -16,22 +16,22 @@ import android.widget.ArrayAdapter
 import android.view.View
 import android.widget.CheckBox
 import android.widget.Spinner
-import androidx.appcompat.app.AppCompatActivity
+import androidx.fragment.app.Fragment
 import androidx.core.content.ContextCompat
 
-class SettingsActivity : AppCompatActivity() {
+class SettingsFragment : Fragment(R.layout.activity_settings) {
 
     private val pickFolder =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             if (uri != null) {
                 try {
-                    contentResolver.takePersistableUriPermission(
+                    requireContext().contentResolver.takePersistableUriPermission(
                         uri,
                         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     )
-                    AppSettings.setSaveTree(this, uri.toString())
+                    AppSettings.setSaveTree(requireContext(), uri.toString())
                 } catch (_: Exception) {
-                    Toast.makeText(this, "مقدرتش أحفظ صلاحية الفولدر ده", Toast.LENGTH_LONG).show()
+                    Toast.makeText(requireContext(), "مقدرتش أحفظ صلاحية الفولدر ده", Toast.LENGTH_LONG).show()
                 }
                 showFolder()
             }
@@ -40,26 +40,26 @@ class SettingsActivity : AppCompatActivity() {
     private val pickCookies =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri == null) return@registerForActivityResult
-            findViewById<TextView>(R.id.cookieStatus).text = "بنتحقق من الملف…"
-            lifecycleScope.launch {
-                val imported = withContext(Dispatchers.IO) { Cookies.importFrom(this@SettingsActivity, uri) }
+            requireView().findViewById<TextView>(R.id.cookieStatus).text = "بنتحقق من الملف…"
+            viewLifecycleOwner.lifecycleScope.launch {
+                val imported = withContext(Dispatchers.IO) { Cookies.importFrom(requireContext(), uri) }
                 if (!imported) {
                     Toast.makeText(
-                        this@SettingsActivity,
+                        requireContext(),
                         "الملف مش ملف كوكيز صالح (لازم يكون cookies.txt فيه كوكيز يوتيوب)",
                         Toast.LENGTH_LONG
                     ).show()
                     showCookies()
                     return@launch
                 }
-                val check = withContext(Dispatchers.IO) { Cookies.validate(this@SettingsActivity) }
+                val check = withContext(Dispatchers.IO) { Cookies.validate(requireContext()) }
                 val msg = when (check) {
                     Cookies.Check.OK -> "تمام ✅ الكوكيز شغالة"
                     Cookies.Check.BOT_CHECK -> "الملف اتقرا بس يوتيوب لسه بيرفض — جرّب ملف من حساب تاني"
                     Cookies.Check.NO_ENGINE -> "الملف اتسجل (محرك التحميل مش جاهز للتأكد)"
                     Cookies.Check.FAILED -> "الملف اتسجل بس مش اتأكدنا منه — جرّب تحميل"
                 }
-                Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
+                Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
                 showCookies()
             }
         }
@@ -70,18 +70,18 @@ class SettingsActivity : AppCompatActivity() {
         }
 
     private fun showCookies() {
-        val status = findViewById<TextView>(R.id.cookieStatus)
-        val date = findViewById<TextView>(R.id.cookieDate)
-        when (Cookies.state(this)) {
+        val status = requireView().findViewById<TextView>(R.id.cookieStatus)
+        val date = requireView().findViewById<TextView>(R.id.cookieDate)
+        when (Cookies.state(requireContext())) {
             Cookies.State.NONE -> {
                 status.text = "مش مستوردة — يوتيوب ممكن يرفض التحميل"
-                status.setTextColor(ContextCompat.getColor(this, R.color.ui_text2))
+                status.setTextColor(ContextCompat.getColor(requireContext(), R.color.ui_text2))
                 date.visibility = View.GONE
             }
             Cookies.State.OK -> {
                 status.text = "شغالة ✅"
-                status.setTextColor(ContextCompat.getColor(this, R.color.ui_text))
-                val t = Cookies.lastCheck(this)
+                status.setTextColor(ContextCompat.getColor(requireContext(), R.color.ui_text))
+                val t = Cookies.lastCheck(requireContext())
                 if (t > 0) {
                     val f = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("ar", "EG"))
                     date.text = "آخر تحقق: " + f.format(java.util.Date(t))
@@ -92,8 +92,8 @@ class SettingsActivity : AppCompatActivity() {
             }
             Cookies.State.STALE -> {
                 status.text = "بايظة — يوتيوب رفض التحميل، استورد ملف جديد أو سجّل دخول تاني"
-                status.setTextColor(ContextCompat.getColor(this, R.color.ui_accent))
-                val t = Cookies.lastCheck(this)
+                status.setTextColor(ContextCompat.getColor(requireContext(), R.color.ui_accent))
+                val t = Cookies.lastCheck(requireContext())
                 date.text = if (t > 0) "آخر مرة اشتغلت: " + java.text.SimpleDateFormat(
                     "d MMM yyyy", java.util.Locale("ar", "EG")
                 ).format(java.util.Date(t)) else ""
@@ -103,7 +103,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showCookieHelp() {
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        androidx.appcompat.app.AlertDialog.Builder(requireContext())
             .setTitle("إزاي أجيب ملف الكوكيز؟")
             .setMessage(
                 "١) لو حد عنده كمبيوتر: يصدّر الملف وتبعتهولك على واتساب، وتعمله مشاركة للتطبيق وخلاص.\n\n" +
@@ -117,18 +117,18 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun showFolder() {
-        val t = AppSettings.saveTree(this)
-        val name = t?.let { DocumentFile.fromTreeUri(this, Uri.parse(it))?.name }
-        findViewById<TextView>(R.id.folderText).text =
+        val t = AppSettings.saveTree(requireContext())
+        val name = t?.let { DocumentFile.fromTreeUri(requireContext(), Uri.parse(it))?.name }
+        requireView().findViewById<TextView>(R.id.folderText).text =
             if (name != null) "فولدر الحفظ: $name" else "فولدر الحفظ: Downloads/YTDL (الافتراضي)"
     }
 
     private fun showVersion() {
-        lifecycleScope.launch {
-            val v = Engine.version(this@SettingsActivity)
-            val js = withContext(Dispatchers.IO) { JsRuntime.available(this@SettingsActivity) }
-            val jsReason = withContext(Dispatchers.IO) { JsRuntime.reason(this@SettingsActivity) }
-            val view = findViewById<TextView>(R.id.engineVersion)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val v = Engine.version(requireContext())
+            val js = withContext(Dispatchers.IO) { JsRuntime.available(requireContext()) }
+            val jsReason = withContext(Dispatchers.IO) { JsRuntime.reason(requireContext()) }
+            val view = requireView().findViewById<TextView>(R.id.engineVersion)
             view.text =
                 "نسخة yt-dlp: $v" +
                     "\nمحرك JavaScript: " +
@@ -138,8 +138,8 @@ class SettingsActivity : AppCompatActivity() {
                     (if (js) "" else "\n(دوس هنا للتفاصيل)")
             view.setOnClickListener {
                 if (js) return@setOnClickListener
-                val d = JsRuntime.detail(this@SettingsActivity) ?: "مفيش تفاصيل"
-                androidx.appcompat.app.AlertDialog.Builder(this@SettingsActivity)
+                val d = JsRuntime.detail(requireContext()) ?: "مفيش تفاصيل"
+                androidx.appcompat.app.AlertDialog.Builder(requireContext())
                     .setTitle("محرك JavaScript")
                     .setMessage(d)
                     .setPositiveButton("تمام") { dd, _ -> dd.dismiss() }
@@ -148,45 +148,44 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_settings)
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
 
         showCookies()
-        findViewById<View>(R.id.importBtn).setOnClickListener {
+        requireView().findViewById<View>(R.id.importBtn).setOnClickListener {
             pickCookies.launch(arrayOf("text/plain", "application/octet-stream", "application/json"))
         }
-        findViewById<View>(R.id.loginBtn).setOnClickListener {
-            loginForCookies.launch(Intent(this, LoginActivity::class.java))
+        requireView().findViewById<View>(R.id.loginBtn).setOnClickListener {
+            loginForCookies.launch(Intent(requireContext(), LoginActivity::class.java))
         }
-        findViewById<View>(R.id.helpBtn).setOnClickListener { showCookieHelp() }
-        findViewById<View>(R.id.clearBtn).setOnClickListener {
-            Cookies.clear(this)
+        requireView().findViewById<View>(R.id.helpBtn).setOnClickListener { showCookieHelp() }
+        requireView().findViewById<View>(R.id.clearBtn).setOnClickListener {
+            Cookies.clear(requireContext())
             showCookies()
-            Toast.makeText(this, "اتشالت", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), "اتشالت", Toast.LENGTH_SHORT).show()
         }
 
-        val maxSpinner = findViewById<Spinner>(R.id.maxSpinner)
+        val maxSpinner = requireView().findViewById<Spinner>(R.id.maxSpinner)
         maxSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item,
+            requireContext(), android.R.layout.simple_spinner_dropdown_item,
             listOf("1", "2", "3", "4", "5")
         )
-        maxSpinner.setSelection(AppSettings.maxConcurrent(this) - 1)
+        maxSpinner.setSelection(AppSettings.maxConcurrent(requireContext()) - 1)
         maxSpinner.onSelected { pos ->
-            AppSettings.setMaxConcurrent(this, pos + 1)
+            AppSettings.setMaxConcurrent(requireContext(), pos + 1)
             Downloader.schedule() // لو زوّدنا العدد، اللي في الانتظار يبدأ فورًا
         }
 
-        val speedSpinner = findViewById<Spinner>(R.id.speedSpinner)
+        val speedSpinner = requireView().findViewById<Spinner>(R.id.speedSpinner)
         speedSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item, AppSettings.speedLabels
+            requireContext(), android.R.layout.simple_spinner_dropdown_item, AppSettings.speedLabels
         )
-        speedSpinner.setSelection(AppSettings.speedIndex(this))
+        speedSpinner.setSelection(AppSettings.speedIndex(requireContext()))
         speedSpinner.onSelected { pos ->
             // الفلتر ده مهم: الـ listener بيتردّ أول مرة لوحده عند الرسم،
             // من غيره فتح شاشة الإعدادات كان بيعيد تشغيل التحميلات الشغالة
-            if (pos != AppSettings.speedIndex(this)) {
-                AppSettings.setSpeedIndex(this, pos)
+            if (pos != AppSettings.speedIndex(requireContext())) {
+                AppSettings.setSpeedIndex(requireContext(), pos)
                 val n = Downloader.applySpeedLimitNow()
                 Toast.makeText(
                     this,
@@ -197,60 +196,60 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
-        val themeSpinner = findViewById<Spinner>(R.id.themeSpinner)
+        val themeSpinner = requireView().findViewById<Spinner>(R.id.themeSpinner)
         themeSpinner.adapter = ArrayAdapter(
-            this, android.R.layout.simple_spinner_dropdown_item, AppSettings.themeLabels
+            requireContext(), android.R.layout.simple_spinner_dropdown_item, AppSettings.themeLabels
         )
-        themeSpinner.setSelection(AppSettings.theme(this))
+        themeSpinner.setSelection(AppSettings.theme(requireContext()))
         themeSpinner.onSelected { pos ->
-            if (pos != AppSettings.theme(this)) {
-                AppSettings.setTheme(this, pos)
-                AppSettings.applyTheme(this)
+            if (pos != AppSettings.theme(requireContext())) {
+                AppSettings.setTheme(requireContext(), pos)
+                AppSettings.applyTheme(requireContext())
             }
         }
 
-        findViewById<Button>(R.id.folderBtn).setOnClickListener { pickFolder.launch(null) }
-        findViewById<Button>(R.id.folderResetBtn).setOnClickListener {
-            AppSettings.setSaveTree(this, null)
+        requireView().findViewById<Button>(R.id.folderBtn).setOnClickListener { pickFolder.launch(null) }
+        requireView().findViewById<Button>(R.id.folderResetBtn).setOnClickListener {
+            AppSettings.setSaveTree(requireContext(), null)
             showFolder()
         }
         showFolder()
 
-        val cbWifi = findViewById<CheckBox>(R.id.cbWifi)
-        cbWifi.isChecked = AppSettings.wifiOnly(this)
+        val cbWifi = requireView().findViewById<CheckBox>(R.id.cbWifi)
+        cbWifi.isChecked = AppSettings.wifiOnly(requireContext())
         cbWifi.setOnCheckedChangeListener { _, c ->
-            AppSettings.setWifiOnly(this, c)
+            AppSettings.setWifiOnly(requireContext(), c)
             Downloader.onNetChanged()
         }
 
-        val cbRetry = findViewById<CheckBox>(R.id.cbRetry)
-        cbRetry.isChecked = AppSettings.autoRetry(this)
-        cbRetry.setOnCheckedChangeListener { _, c -> AppSettings.setAutoRetry(this, c) }
+        val cbRetry = requireView().findViewById<CheckBox>(R.id.cbRetry)
+        cbRetry.isChecked = AppSettings.autoRetry(requireContext())
+        cbRetry.setOnCheckedChangeListener { _, c -> AppSettings.setAutoRetry(requireContext(), c) }
 
         showVersion()
-        val updateBtn = findViewById<Button>(R.id.updateBtn)
+        val updateBtn = requireView().findViewById<Button>(R.id.updateBtn)
         updateBtn.setOnClickListener {
             updateBtn.isEnabled = false
             updateBtn.text = "جاري التحديث..."
-            lifecycleScope.launch {
-                val msg = Engine.updateNow(this@SettingsActivity)
-                Toast.makeText(this@SettingsActivity, msg, Toast.LENGTH_LONG).show()
+            viewLifecycleOwner.lifecycleScope.launch {
+                val msg = Engine.updateNow(requireContext())
+                Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
                 updateBtn.isEnabled = true
                 updateBtn.text = "🔄 حدّث yt-dlp دلوقتي"
                 showVersion()
             }
         }
 
-        val cbCover = findViewById<CheckBox>(R.id.cbCover)
-        cbCover.isChecked = AppSettings.embedCover(this)
-        cbCover.setOnCheckedChangeListener { _, c -> AppSettings.setEmbedCover(this, c) }
+        val cbCover = requireView().findViewById<CheckBox>(R.id.cbCover)
+        cbCover.isChecked = AppSettings.embedCover(requireContext())
+        cbCover.setOnCheckedChangeListener { _, c -> AppSettings.setEmbedCover(requireContext(), c) }
 
-        val cbMeta = findViewById<CheckBox>(R.id.cbMeta)
-        cbMeta.isChecked = AppSettings.embedMeta(this)
-        cbMeta.setOnCheckedChangeListener { _, c -> AppSettings.setEmbedMeta(this, c) }
+        val cbMeta = requireView().findViewById<CheckBox>(R.id.cbMeta)
+        cbMeta.isChecked = AppSettings.embedMeta(requireContext())
+        cbMeta.setOnCheckedChangeListener { _, c -> AppSettings.setEmbedMeta(requireContext(), c) }
 
-        val cbLyrics = findViewById<CheckBox>(R.id.cbLyrics)
-        cbLyrics.isChecked = AppSettings.lyrics(this)
-        cbLyrics.setOnCheckedChangeListener { _, c -> AppSettings.setLyrics(this, c) }
+        val cbLyrics = requireView().findViewById<CheckBox>(R.id.cbLyrics)
+        cbLyrics.isChecked = AppSettings.lyrics(requireContext())
+        cbLyrics.setOnCheckedChangeListener { _, c -> AppSettings.setLyrics(requireContext(), c) }
     }
 }

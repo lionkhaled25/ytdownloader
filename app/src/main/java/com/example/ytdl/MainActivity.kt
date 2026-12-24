@@ -1,38 +1,38 @@
 package com.example.ytdl
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.widget.EditText
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.ListView
-import android.widget.Spinner
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
+import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * شاشة واحدة للتبويبات الأربعة. الشريط تحت ثابت، واللي بيتغيّر هو المحتوى فوقه،
+ * والرجوع من أي تبويب بيرجّع للرئيسية بدل ما يقفل التطبيق.
+ */
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var urlInput: EditText
-    private lateinit var summaryText: TextView
-    private lateinit var emptyState: View
-    private lateinit var taskAdapter: TaskAdapter
-    private lateinit var picker: FormatBar
+    companion object {
+        const val TAB_HOME = 0
+        const val TAB_QUEUE = 1
+        const val TAB_HISTORY = 2
+        const val TAB_SETTINGS = 3
+    }
+
+    private var tab = TAB_HOME
 
     private val notifPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -41,26 +41,10 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        val taskList = findViewById<ListView>(R.id.taskList)
-        val header = layoutInflater.inflate(R.layout.header_main, taskList, false)
-        taskList.addHeaderView(header, null, false)
-        val adapter = TaskAdapter(layoutInflater)
-        taskList.adapter = adapter
-        taskAdapter = adapter
-
-        urlInput = header.findViewById(R.id.urlInput)
-        summaryText = header.findViewById(R.id.summaryText)
-        emptyState = header.findViewById(R.id.emptyState)
-        picker = FormatBar(
-            this,
-            header.findViewById(R.id.typeVideo),
-            header.findViewById(R.id.typeAudio),
-            header.findViewById(R.id.qualityRow),
-            header.findViewById(R.id.codecGroup),
-            header.findViewById<Spinner>(R.id.codecSpinner)
-        )
-
-        picker.restore(AppSettings.lastVideo(this), AppSettings.lastQuality(this), AppSettings.lastCodec(this))
+        findViewById<View>(R.id.navHome).setOnClickListener { selectTab(TAB_HOME) }
+        findViewById<View>(R.id.navQueue).setOnClickListener { selectTab(TAB_QUEUE) }
+        findViewById<View>(R.id.navHistory).setOnClickListener { selectTab(TAB_HISTORY) }
+        findViewById<View>(R.id.navSettings).setOnClickListener { selectTab(TAB_SETTINGS) }
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -69,51 +53,79 @@ class MainActivity : AppCompatActivity() {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
 
-        header.findViewById<View>(R.id.addBtn).setOnClickListener { addDownload() }
-        header.findViewById<View>(R.id.pasteBtn).setOnClickListener { pasteFromClipboard() }
-        header.findViewById<View>(R.id.historyLink).setOnClickListener {
-            startActivity(Intent(this, HistoryActivity::class.java))
+        if (savedInstanceState == null) {
+            val wanted = intent?.getIntExtra("tab", TAB_HOME) ?: TAB_HOME
+            selectTab(wanted, force = true)
+        } else {
+            tab = savedInstanceState.getInt("tab", TAB_HOME)
+            syncNav()
         }
 
-        findViewById<View>(R.id.navQueue).setOnClickListener {
-            startActivity(Intent(this, QueueActivity::class.java))
-        }
-        findViewById<View>(R.id.navHistory).setOnClickListener {
-            startActivity(Intent(this, HistoryActivity::class.java))
-        }
-        findViewById<View>(R.id.navSettings).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-        findViewById<View>(R.id.navHome).setOnClickListener {
-            taskList.smoothScrollToPosition(0)
-        }
-        findViewById<ImageButton>(R.id.playlistBtn).setOnClickListener {
-            startActivity(Intent(this, PlaylistActivity::class.java))
-        }
-        findViewById<ImageButton>(R.id.settingsBtn).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
-        }
-
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                Downloader.tasks.collect { taskAdapter.submit(it); renderSummary(it) }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (tab != TAB_HOME) {
+                    selectTab(TAB_HOME)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                }
             }
-        }
+        })
 
         updateEngine()
     }
 
-    private fun pasteFromClipboard() {
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        val text = cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)
-            ?.toString().orEmpty()
-        val url = Regex("https?://\\S+").find(text)?.value
-        if (url == null) {
-            Toast.makeText(this, "مفيش رابط في الحافظة", Toast.LENGTH_SHORT).show()
-            return
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        selectTab(intent.getIntExtra("tab", TAB_HOME))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("tab", tab)
+    }
+
+    /** بيبدّل التبويب من غير ما يشيل الشريط، وبيحافظ على حالة كل تبويب */
+    fun selectTab(t: Int, force: Boolean = false) {
+        if (!force && t == tab) return
+        val fm = supportFragmentManager
+        val ft = fm.beginTransaction()
+        fm.fragments.forEach { ft.hide(it) }
+        val tag = tagOf(t)
+        val existing = fm.findFragmentByTag(tag)
+        if (existing == null) ft.add(R.id.content, newFragment(t), tag) else ft.show(existing)
+        ft.commit()
+        tab = t
+        syncNav()
+    }
+
+    private fun tagOf(t: Int) = when (t) {
+        TAB_QUEUE -> "queue"
+        TAB_HISTORY -> "history"
+        TAB_SETTINGS -> "settings"
+        else -> "home"
+    }
+
+    private fun newFragment(t: Int): Fragment = when (t) {
+        TAB_QUEUE -> DownloadsFragment()
+        TAB_HISTORY -> HistoryFragment()
+        TAB_SETTINGS -> SettingsFragment()
+        else -> HomeFragment()
+    }
+
+    private fun syncNav() {
+        val on = ContextCompat.getColor(this, R.color.ui_accent)
+        val off = ContextCompat.getColor(this, R.color.ui_muted)
+        fun paint(iconId: Int, labelId: Int, selected: Boolean) {
+            val color = if (selected) on else off
+            findViewById<ImageView>(iconId).setColorFilter(color)
+            findViewById<TextView>(labelId).setTextColor(color)
         }
-        urlInput.setText(url)
-        urlInput.setSelection(url.length)
+        paint(R.id.navHomeIcon, R.id.navHomeLabel, tab == TAB_HOME)
+        paint(R.id.navQueueIcon, R.id.navQueueLabel, tab == TAB_QUEUE)
+        paint(R.id.navHistoryIcon, R.id.navHistoryLabel, tab == TAB_HISTORY)
+        paint(R.id.navSettingsIcon, R.id.navSettingsLabel, tab == TAB_SETTINGS)
     }
 
     override fun onResume() {
@@ -146,48 +158,9 @@ class MainActivity : AppCompatActivity() {
                         "محرك التحميل محتاج نت أول تشغيل — وصّل النت وافتح التطبيق تاني",
                         Toast.LENGTH_LONG
                     ).show()
-                    return@launch
                 }
             }
             // مفيش تحديث تلقائي للمحرك: التحديث قرار المستخدم من الإعدادات بس
-            // (التحديث الصامت هو اللي كسر التحميل قبل كده)
         }
-    }
-
-    private fun addDownload() {
-        val url = Regex("https?://\\S+").find(urlInput.text.toString())?.value
-        if (url == null) {
-            Toast.makeText(this, "الصق رابط صحيح الأول", Toast.LENGTH_SHORT).show()
-            return
-        }
-        // رابط قايمة تشغيل؟ نفتح شاشة القوايم
-        if (url.contains("/playlist?")) {
-            startActivity(Intent(this, PlaylistActivity::class.java).putExtra("url", url))
-            return
-        }
-        picker.save()
-        Downloader.enqueue(url, picker.isVideo, picker.qualityIndex, picker.codecIndex)
-        urlInput.setText("")
-        Toast.makeText(this, "تمت الإضافة ✅ — تابعها تحت", Toast.LENGTH_SHORT).show()
-    }
-
-    private fun renderSummary(list: List<Downloader.TaskUi>) {
-        emptyState.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-        if (list.isEmpty()) {
-            summaryText.text = ""
-            return
-        }
-        val running = list.count { it.status == Downloader.Status.RUNNING }
-        val queued = list.count { it.status == Downloader.Status.QUEUED }
-        val paused = list.count { it.status == Downloader.Status.PAUSED }
-        val done = list.count { it.status == Downloader.Status.DONE }
-        val failed = list.count { it.status == Downloader.Status.FAILED }
-        val parts = mutableListOf<String>()
-        if (running > 0) parts.add("$running شغّال")
-        if (queued > 0) parts.add("$queued في الانتظار")
-        if (paused > 0) parts.add("$paused متوقف")
-        if (done > 0) parts.add("$done تم")
-        if (failed > 0) parts.add("$failed فشل")
-        summaryText.text = parts.joinToString(" · ")
     }
 }
