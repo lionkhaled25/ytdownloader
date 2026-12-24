@@ -91,9 +91,9 @@ tap_text "السجل" || true
 sleep 2
 adb shell input keyevent 4
 sleep 3
-RESUMED=$(adb shell dumpsys activity activities | grep -m1 mResumedActivity)
-echo "resumed: $RESUMED"
-case "$RESUMED" in
+FOCUS=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus)
+echo "focus: $FOCUS"
+case "$FOCUS" in
   *com.example.ytdl*) echo "BACK_OK" ;;
   *) echo "BACK_FAILED"; exit 1 ;;
 esac
