@@ -63,7 +63,36 @@ else
   exit 1
 fi
 
-# 2) تحميل حقيقي من شاشة المشاركة
+# 2) التبويبات: الشريط تحت لازم يفضل ظاهر في كل تبويب
+i=0
+for t in "التحميلات" "السجل" "الإعدادات" "الرئيسية"; do
+  i=$((i+1))
+  tap_text "$t" || true
+  sleep 3
+  dump_ui
+  if grep -q 'text="الرئيسية"' /tmp/ui.xml; then
+    echo "BAR_OK tab$i"
+  else
+    echo "BAR_MISSING tab$i"
+    exit 1
+  fi
+  adb exec-out screencap -p > "tab$i.png"
+done
+
+# 2b) الرجوع من تبويب مش الرئيسية لازم يرجّع للرئيسية، مش يقفل التطبيق
+tap_text "السجل" || true
+sleep 2
+adb shell input keyevent 4
+sleep 3
+RESUMED=$(adb shell dumpsys activity activities | grep -m1 mResumedActivity)
+echo "resumed: $RESUMED"
+case "$RESUMED" in
+  *com.example.ytdl*) echo "BACK_OK" ;;
+  *) echo "BACK_FAILED"; exit 1 ;;
+esac
+adb exec-out screencap -p > back.png
+
+# 3) تحميل حقيقي من شاشة المشاركة
 adb shell am start -a android.intent.action.SEND -t text/plain \
   --es android.intent.extra.TEXT "https://www.youtube.com/watch?v=dQw4w9WgXcQ" \
   -n com.example.ytdl/.ShareActivity
