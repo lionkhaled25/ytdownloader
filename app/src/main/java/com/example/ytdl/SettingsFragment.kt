@@ -188,7 +188,7 @@ class SettingsFragment : Fragment(R.layout.activity_settings) {
                 AppSettings.setSpeedIndex(requireContext(), pos)
                 val n = Downloader.applySpeedLimitNow()
                 Toast.makeText(
-                    this,
+                    requireContext(),
                     if (n > 0) "الحد الجديد بيتطبّق على $n تحميل شغّال (بيكمّل من مكانه)"
                     else "الحد الجديد هيتطبّق على التحميلات الجاية",
                     Toast.LENGTH_LONG
