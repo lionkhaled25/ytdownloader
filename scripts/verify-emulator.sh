@@ -2,6 +2,13 @@
 # التحقق على الإيميوليتور: هل محرك JavaScript بيشتغل جوه أندرويد، وهل التحميل بيكمل؟
 set -x
 
+# لو أي خطوة فشلت، بنسحب اللوج قبل الخروج عشان نعرف السبب
+cleanup() {
+  adb logcat -d > logcat.txt 2>/dev/null || true
+  adb shell dumpsys activity activities > activities.txt 2>/dev/null || true
+}
+trap cleanup EXIT
+
 adb wait-for-device
 for i in $(seq 1 90); do
   b=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')

@@ -58,10 +58,10 @@ class HomeFragment : Fragment(R.layout.fragment_home) {
         header.findViewById<View>(R.id.historyLink).setOnClickListener {
             (activity as? MainActivity)?.selectTab(MainActivity.TAB_HISTORY)
         }
-        header.findViewById<ImageButton>(R.id.playlistBtn).setOnClickListener {
+        view.findViewById<ImageButton>(R.id.playlistBtn).setOnClickListener {
             startActivity(Intent(requireContext(), PlaylistActivity::class.java))
         }
-        header.findViewById<ImageButton>(R.id.settingsBtn).setOnClickListener {
+        view.findViewById<ImageButton>(R.id.settingsBtn).setOnClickListener {
             (activity as? MainActivity)?.selectTab(MainActivity.TAB_SETTINGS)
         }
 
